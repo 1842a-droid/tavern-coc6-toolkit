@@ -6,7 +6,7 @@
 - [只下载调查员骰盅](https://raw.githubusercontent.com/1842a-droid/tavern-coc6-toolkit/main/install/coc6-dice.json)
 - [只下载手机兼容工具](https://raw.githubusercontent.com/1842a-droid/tavern-coc6-toolkit/main/install/mobile-compat.json)
 
-打开酒馆助手的「脚本库 → 全局脚本库 → 导入」，选择下载的 JSON 并启用。迁移时先停用已装的同名旧脚本。联机安装包保留 GitHub 上的脚本地址，刷新酒馆时读取 main 分支。网络无法直达 GitHub 时会尝试 jsDelivr 镜像。角色与窗口位置保存在各自的酒馆环境中。
+打开酒馆助手的「脚本库 → 全局脚本库 → 导入」，选择下载的 JSON 并启用。迁移时先停用已装的同名旧脚本。联机安装包在刷新时查询 GitHub main 分支的最新提交，再按提交下载脚本，以避开分支直链的旧缓存。网络无法直达 GitHub 时会尝试 jsDelivr 镜像。角色与窗口位置保存在各自的酒馆环境中。
 
 ## 调查员骰盅
 
