@@ -1,4 +1,5 @@
 (function initCocDiceWidget() {
+    if (window.parent[Symbol.for("tavern-coc6-toolkit/native-extension")]) return;
     const WIDGET_ID = 'st-coc6-dice-widget';
 
     // 默认预设角色数据

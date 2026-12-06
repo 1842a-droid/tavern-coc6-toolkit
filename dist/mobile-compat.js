@@ -1,5 +1,5 @@
-
 (function installTavernMobileTools() {
+    if (window.parent[Symbol.for("tavern-coc6-toolkit/native-extension")]) return;
     const title = '手机兼容工具';
     const host = window.parent;
     const doc = host.document;

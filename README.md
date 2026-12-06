@@ -1,6 +1,14 @@
 # 调查员骰盅与 TauriTavern 手机工具
 
-## 安装
+## 通过酒馆的「安装扩展」安装
+
+1. 在 TauriTavern 或 SillyTavern 顶部打开 **扩展 → 安装扩展**。
+2. 粘贴仓库地址 `https://github.com/1842a-droid/tavern-coc6-toolkit`，分支可留空。
+3. 安装完成后刷新酒馆。在魔棒菜单中打开「显隐跑团面板」或「手机兼容工具」。后续在扩展管理内更新。
+
+从旧版脚本库迁移时，可以停用原来的同名骰盅和兼容工具。已有角色使用同一套本机存储键。
+
+## 脚本库安装包
 
 - [两个脚本一起下载](https://raw.githubusercontent.com/1842a-droid/tavern-coc6-toolkit/main/install/toolkit.json)
 - [只下载调查员骰盅](https://raw.githubusercontent.com/1842a-droid/tavern-coc6-toolkit/main/install/coc6-dice.json)
