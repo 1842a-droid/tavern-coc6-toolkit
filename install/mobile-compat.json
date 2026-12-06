@@ -1,0 +1,22 @@
+{
+  "type": "script",
+  "id": "aeeb76a3-9dc8-44c0-990f-3297657a848f",
+  "name": "TauriTavern_手机兼容工具",
+  "enabled": true,
+  "info": "移动端世界书自定义排序、原生主题切换和 JSON 导入。",
+  "data": {},
+  "button": {
+    "enabled": true,
+    "buttons": [
+      {
+        "name": "手机兼容工具",
+        "visible": true
+      }
+    ]
+  },
+  "export_with": {
+    "button": true,
+    "data": true
+  },
+  "content": "const source = \"https://raw.githubusercontent.com/1842a-droid/tavern-coc6-toolkit/main/dist/mobile-compat.js\";\nconst code = await fetch(source, { cache: 'no-cache' })\n    .then(response => {\n        if (!response.ok) throw new Error('GitHub HTTP ' + response.status);\n        return response.text();\n    })\n    .catch(() => null);\nif (code === null) {\n    await import(\"https://testingcf.jsdelivr.net/gh/1842a-droid/tavern-coc6-toolkit@main/dist/mobile-compat.js\");\n} else {\n    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));\n    try { await import(url); }\n    finally { URL.revokeObjectURL(url); }\n}\n// The remote module owns cleanup on pagehide.\n"
+}
