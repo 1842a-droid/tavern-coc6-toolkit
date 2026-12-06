@@ -159,7 +159,7 @@
     const themeDesigns = {
         '绯玉园': { id: 'garden', subtitle: '粉白、冷青与朱砂签条', colors: ['#f6eee4','#e7ede3','#dce6d9','#8b3d3b','#263833','#536760','#e8d7d0','#316956','#8e382e','#6c4b84'] },
         '水墨': { id: 'ink', subtitle: '宣纸、墨线与字画留白', colors: ['#f5f2e7','#eeebdf','#e4e1d4','#35443a','#232820','#535b50','#e0e5d9','#29543e','#8a3d30','#63467c'] },
-        '复古掌机': { id: 'handheld', subtitle: '塑料壳、屏幕栅格与实体键', colors: ['#c9da93','#ccdba0','#b4c786','#42553a','#24301d','#455636','#adbd7b','#2b593b','#783f3a','#5b3b70'] },
+        '复古掌机': { id: 'handheld', label: '红白游戏机', subtitle: '红白机壳、卡槽、十字键与计分屏', colors: ['#fff6ea','#f8e8db','#eed2c4','#a22b2d','#3b2b29','#73524b','#f4d5c8','#32674e','#982e2a','#724d7e'] },
         '旧报馆': { id: 'gazette', subtitle: '铅字栏线与新闻纸', colors: ['#f6ebd2','#f2e2c2','#e8d9ba','#843e2d','#34271f','#5e4d3e','#ead5b4','#3b603f','#883827','#64476f'] },
         '深海声呐': { id: 'sonar', dark: true, subtitle: '声呐环、绘图栅格与仪表字', colors: ['#09212d','#102f3d','#163d48','#91dece','#d3f3f1','#a3cacf','#1d4a54','#9ee5b8','#ffb2a0','#dab9f5'] },
         '黄铜机巧': { id: 'brass', dark: true, subtitle: '拉丝铜、表盘与镀金按钮', colors: ['#2e261e','#3b2c21','#513d2a','#f1c786','#fbebce','#d3bc98','#5d4228','#c4dfa7','#ffba9a','#e4bbd9'] }
@@ -180,7 +180,7 @@
             return `<button type="button" class="theme-card edition-card ${active ? 'active' : ''}" data-theme="${title}"
                 data-style="${design.id}" aria-pressed="${active}" title="${design.subtitle}"
                 style="--edition-bg:${paper};--edition-card:${card};--edition-ink:${ink};--edition-accent:${accent}">
-                <span class="edition-preview" aria-hidden="true"></span><span class="edition-name">${title}</span>
+                <span class="edition-preview" aria-hidden="true"></span><span class="edition-name">${design.label ?? title}</span>
             </button>`;
         }).join('');
     }
@@ -508,8 +508,8 @@ button.edition-card {
 .edition-card[data-style="garden"] .edition-preview::after { width: 14px; height: 19px; border-radius: 7px 7px 0 0; }
 .edition-card[data-style="ink"] .edition-preview { background: radial-gradient(ellipse at 75% 133%, #343a3d 17%, transparent 63%), #eeede2; }
 .edition-card[data-style="ink"] .edition-preview::before { inset: 0 62% 22% 24%; border: 0; border-left: 2px solid #252b29; transform: rotate(10deg); }
-.edition-card[data-style="handheld"] .edition-preview { border: 6px solid #a29cb5; border-radius: 6px 6px 15px 6px; background: repeating-linear-gradient(0deg,#c8d692 0 3px,#b9cc89 3px 4px); }
-.edition-card[data-style="handheld"] .edition-preview::after { border-radius: 12px; background: #7e4273; box-shadow: 7px -5px #7e4273; }
+.edition-card[data-style="handheld"] .edition-preview { border: 6px solid #e7d1bc; border-bottom-color:#b92e29; border-radius:6px 6px 9px 9px; background:repeating-linear-gradient(0deg,#2f2728 0 2px,#3d3031 2px 3px); color:#f9e2cc; }
+.edition-card[data-style="handheld"] .edition-preview::after { border-radius:3px;background:#c93e3a;box-shadow:7px -5px #c93e3a; }
 .edition-card[data-style="gazette"] .edition-preview { background: repeating-linear-gradient(0deg, #beae91 0 1px, #efe3c5 1px 7px); border-radius: 0; }
 .edition-card[data-style="gazette"] .edition-preview::before { inset: 7px 7% 20px; border-block: 3px double #6c372b; background: #f5ebd7; }
 .edition-card[data-style="sonar"] .edition-preview { background: repeating-radial-gradient(circle at 74% 60%,#0d5157 0 1px,transparent 2px 10px), #0a232e; border-radius: 0; }
@@ -580,26 +580,89 @@ button.edition-card {
 :host([data-design="ink"]) .btn-primary { background: #28362d; border-radius: 1px 3px 2px 7px; }
 :host([data-design="ink"]) .result-card { border-left: 3px double #3b4f41; }
 
-/* Handheld. Twin plastic shells and a monochrome pixel grid. */
-:host([data-design="handheld"]) { font-family: "IBM Plex Mono", "Microsoft YaHei", monospace; --line: #39493069; --lift:0 17px 45px #1d173666; }
-:host([data-design="handheld"]) .panel { border: 5px solid #a09aae; border-radius: 15px 15px 29px 12px; box-shadow: inset 0 0 0 2px #c0bcd1,var(--lift); background: #a7a0b6; }
-:host([data-design="handheld"]) .panel-header { color: #2f2840; background: linear-gradient(#c9c3d4,#a59db5); border-bottom: 3px solid #6d617e; padding: 12px 11px; }
-:host([data-design="handheld"]) .title-mark { border: 2px solid #342b48; border-radius: 4px; color: #30283d; background: #b6c980; box-shadow: inset 2px 2px #9aad65,2px 2px #897ea2; }
-:host([data-design="handheld"]) .title-name { font-family: "IBM Plex Mono", "Microsoft YaHei", monospace; font-size: 18px; letter-spacing: .04em; }
-:host([data-design="handheld"]) .panel-title-badge { color: #4a3755; font-weight: 750; }
-:host([data-design="handheld"]) :is(.close-btn,.panel-sync-btn,.float-ball) { border-color: #553454; color:#fcf1ef; background:#74386a; box-shadow: 0 3px #4c254c; border-radius: 88px; }
-:host([data-design="handheld"]) .nav-tabs { background:#948ba7; padding-inline:5px; border-bottom: 4px solid #38323f; }
-:host([data-design="handheld"]) .nav-tab { border:1px solid #6b627d; border-radius:3px; background:#a9a0b8; color:#292039; box-shadow:0 2px #625875; }
-:host([data-design="handheld"]) .nav-tab.active { background:#4b375a; color:#f8efef; border-color:#393144; }
-:host([data-design="handheld"]) .panel-body {
-    margin: 0 4px 8px; padding-inline: 10px;
-    background: repeating-linear-gradient(0deg,#cadb9660 0px 3px,#aec37a30 3px 4px),#c0d08a;
-    box-shadow: inset 3px 3px 0 #4856317d,0 0 0 3px #38323f;
-    border-radius: 0 0 19px 3px;
+/* Red and white game console. Cartridge ridge, d-pad and scanline score display. */
+:host([data-design="handheld"]) {
+    font-family:"IBM Plex Mono","Microsoft YaHei",monospace;
+    --line:#83544854; --lift:0 16px 44px #2c111760, inset 0 0 0 1px #fffaf3;
 }
-:host([data-design="handheld"]) :is(.skill-btn,.section-card,.btn-secondary,.input-field,.form-input,.result-card) { border-radius: 2px; }
-:host([data-design="handheld"]) .btn-primary { border-radius: 4px; background:#364931; color:#ecf7c8; box-shadow:0 3px #263321; letter-spacing:.09em; }
-:host([data-design="handheld"]) .result-card { border-left: 4px solid #546f35; }
+:host([data-design="handheld"]) .panel {
+    border:3px solid #efe1d1; border-bottom:6px solid #b42c2b;
+    border-radius:14px 14px 20px 20px; background:#f0e3d3;
+    box-shadow:var(--lift), 0 0 0 1px #70252a;
+}
+:host([data-design="handheld"]) .panel-header {
+    position:relative; min-height:83px; padding:13px 11px 19px;
+    color:#552223; border-bottom:4px solid #80171c;
+    background: linear-gradient(0deg,#b42529 0 11px,#da969095 11px 13px,transparent 13px),
+                linear-gradient(117deg,#fff7eb 19%,#f1e2d4 60%,#ede0d2);
+}
+:host([data-design="handheld"]) .panel-header::after {
+    content:""; position:absolute; left:50%; transform:translateX(-50%); bottom:4px;
+    width:clamp(82px,34%,154px); height:5px; border-radius:2px;
+    background:repeating-linear-gradient(90deg,#b43237 0 5px,#6c161b 5px 15px);
+    box-shadow:inset 0 -1px #f2aaa384,0 -1px 1px #5f181c;
+    pointer-events:none;
+}
+:host([data-design="handheld"]) .title-name { font-family:"IBM Plex Mono","Microsoft YaHei",monospace; font-size:19px; letter-spacing:.05em; font-weight:800; }
+:host([data-design="handheld"]) .panel-title-badge { color:#7d4945; font-weight:800; letter-spacing:.08em; }
+:host([data-design="handheld"]) .title-mark {
+    position:relative; overflow:hidden; width:43px; height:43px;
+    border:2px solid #e3cbbb; border-radius:8px;
+    background:#fff7eb; color:#fff6e5; box-shadow:inset 0 0 0 1px #fff,1px 2px #b1978c;
+}
+:host([data-design="handheld"]) .title-mark::before {
+    content:""; position:absolute; inset:3px; background:linear-gradient(#c94442,#972529);
+    clip-path:polygon(34% 0,66% 0,66% 34%,100% 34%,100% 66%,66% 66%,66% 100%,34% 100%,34% 66%,0 66%,0 34%,34% 34%);
+}
+:host([data-design="handheld"]) .title-mark .dice-mark { z-index:1; width:15px; height:15px; }
+:host([data-design="handheld"]) .float-ball {
+    border:3px solid #f3e3d4; color:#fff5e3; border-radius:10px;
+    background:linear-gradient(#bc3333,#8b1b21); box-shadow:inset 0 -4px #6d151b,0 3px 13px #4f1b2477;
+}
+:host([data-design="handheld"]) :is(.close-btn,.panel-sync-btn) {
+    border:1px solid #8e2527; color:#fff3e7; border-radius:7px;
+    background:#b32c30; box-shadow:inset 0 1px #e1978895,0 2px #72191e;
+}
+:host([data-design="handheld"]) :is(.close-btn,.panel-sync-btn):hover { background:#972428; }
+:host([data-design="handheld"]) .nav-tabs {
+    padding:6px 6px 8px; gap:3px; background:#ac282c; border-bottom:2px solid #7e1d22;
+}
+:host([data-design="handheld"]) .nav-tab {
+    border:1px solid #892125; border-radius:4px 4px 3px 3px; background:#f2ded2; color:#642628;
+    box-shadow:0 2px #701a1d; letter-spacing:.01em;
+}
+:host([data-design="handheld"]) .nav-tab:not(.active):hover { background:#fff4e7; }
+:host([data-design="handheld"]) .nav-tab.active {
+    color:#fff2e7; background:#3b2728; border-color:#342226;
+    box-shadow:inset 0 -2px #d96157,0 2px #6d171c;
+}
+:host([data-design="handheld"]) .panel-body {
+    margin:6px 5px 7px; border:1px solid #c59e8e; border-radius:4px 4px 13px 13px;
+    background:linear-gradient(135deg,#fdf6eb,#f4e6d8);
+    box-shadow:inset 1px 2px 1px #fffaf3;
+    padding-inline:10px;
+}
+:host([data-design="handheld"]) .section-label { border-bottom:1px dashed #a26357; padding-bottom:4px; color:#592d2d; }
+:host([data-design="handheld"]) :is(.skill-btn,.section-card,.btn-secondary,.input-field,.form-input) { border-radius:4px; }
+:host([data-design="handheld"]) .skill-btn { background:#fcf3e8; box-shadow:inset 0 -2px #e8d7ca; }
+:host([data-design="handheld"]) .skill-btn:hover { background:#f1d5ca; }
+:host([data-design="handheld"]) .btn-primary {
+    border-radius:4px; background:#ad2b2d; color:#fff5ea;
+    box-shadow:inset 0 1px #e89888,0 2px #70181d; letter-spacing:.04em;
+}
+:host([data-design="handheld"]) .result-card {
+    border:3px solid #6d292a; border-radius:6px;
+    background:repeating-linear-gradient(0deg,#252527 0 3px,#2c292a 3px 4px);
+    color:#f9e5ce; box-shadow:inset 1px 1px 0 #170c10,0 2px #b7867b;
+}
+:host([data-design="handheld"]) .result-card .number { color:#ffbbab; letter-spacing:.09em; }
+:host([data-design="handheld"]) .result-card .hint { color:#e9d2c0; }
+:host([data-design="handheld"]) .result-card .btn-secondary { color:#68282a; }
+@media (max-width:370px) {
+    :host([data-design="handheld"]) .title-name { font-size:17px; letter-spacing:0; }
+    :host([data-design="handheld"]) .title-mark { width:36px; height:36px; }
+    :host([data-design="handheld"]) .panel-title { gap:7px; }
+}
 
 /* Gazette. Column rules, editorial type, headline blocks. */
 :host([data-design="gazette"]) { font-family: "Libre Baskerville", "Noto Serif SC", "Songti SC", SimSun, serif; --line:#5141345b; }
