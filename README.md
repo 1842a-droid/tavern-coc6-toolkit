@@ -1,7 +1,7 @@
 
 # COC6 调查员骰盅
 
-在 TauriTavern 或 SillyTavern 顶部选择「扩展 → 安装扩展」，粘贴下方仓库链接，分支留空。安装后刷新，从魔棒菜单点「跑团」。已安装的扩展可以在扩展管理里更新。
+在 TauriTavern 或 SillyTavern 顶部选择「扩展 → 安装扩展」，粘贴下方仓库链接，分支留空。安装后刷新，点聊天输入框上方的「跑团」。已安装的扩展可以在扩展管理里更新。
 
 https://github.com/1842a-droid/tavern-coc6-toolkit
 

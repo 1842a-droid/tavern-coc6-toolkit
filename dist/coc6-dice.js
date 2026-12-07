@@ -300,7 +300,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .panel {
     position: fixed;
     width: min(470px, calc(100vw - 16px));
-    max-height: min(720px, calc(100dvh - 16px));
+    max-height: min(720px, calc(100dvh - 16px), var(--coc6-composer-limit, 720px));
     display: flex;
     flex-direction: column;
     border: 1px solid var(--line);
@@ -1095,9 +1095,19 @@ button.edition-card {
         place(ballEl, positions.get(ballEl) ?? {
             left: targetWin.innerWidth - ballEl.offsetWidth - 14, top: targetWin.innerHeight * .6
         });
-        place(panelEl, positions.get(panelEl) ?? {
+        const savedPanel = positions.get(panelEl);
+        const viewportHeight = targetWin.innerHeight;
+        const launcherBounds = targetDoc.getElementById('st-coc6-composer-launcher')?.getBoundingClientRect();
+        const bottom = !savedPanel && launcherBounds?.height > 0 && launcherBounds.top > viewportHeight * .45
+            ? Math.min(launcherBounds.top - 8, viewportHeight - 8) : viewportHeight - 8;
+        if (bottom < viewportHeight - 8) {
+            panelEl.style.setProperty('--coc6-composer-limit', String(Math.floor(bottom - 8)) + 'px');
+        } else {
+            panelEl.style.removeProperty('--coc6-composer-limit');
+        }
+        place(panelEl, savedPanel ?? {
             left: Math.max(8, targetWin.innerWidth - panelEl.offsetWidth - 18),
-            top: Math.max(8, Math.min(targetWin.innerHeight * .14, targetWin.innerHeight - panelEl.offsetHeight - 8))
+            top: Math.max(8, Math.min(viewportHeight * .14, bottom - panelEl.offsetHeight))
         });
     }
 
@@ -1115,6 +1125,7 @@ button.edition-card {
             const dx = event.clientX - gesture.x;
             const dy = event.clientY - gesture.y;
             if (!gesture.dragged && Math.hypot(dx, dy) < 4) return;
+            if (element === panelEl && !gesture.dragged) panelEl.style.removeProperty('--coc6-composer-limit');
             gesture.dragged = true;
             element.classList.add('dragging');
             place(element, { left: gesture.left + dx, top: gesture.top + dy });
@@ -1156,6 +1167,7 @@ button.edition-card {
     function setPanelOpen(open) {
         panelEl.classList.toggle('hidden', !open);
         ballEl.setAttribute('aria-expanded', String(open));
+        targetDoc.getElementById('st-coc6-composer-launcher')?.setAttribute('aria-expanded', String(open));
         if (open) {
             refreshMvu(false);
             renderTabContent();
@@ -2736,30 +2748,83 @@ button.edition-card {
     }
 
 
-    const launcherName = '跑团';
+    function mountComposerLauncher() {
+        const launcher = targetDoc.createElement('button');
+        launcher.id = 'st-coc6-composer-launcher';
+        launcher.type = 'button';
+        launcher.className = 'qr--button menu_button interactable';
+        launcher.textContent = '跑团';
+        launcher.title = '打开或收起调查员骰盅';
+        launcher.style.cssText = 'width:auto;min-height:28px;padding:3px 10px;white-space:nowrap;font:inherit;';
+        launcher.setAttribute('aria-expanded', String(!panelEl.classList.contains('hidden')));
+        launcher.addEventListener('click', togglePanel, { signal: listeners.signal });
+
+        const group = targetDoc.createElement('div');
+        group.className = 'qr--buttons flex-container flexGap5';
+        group.append(launcher);
+
+        const fallbackRow = targetDoc.createElement('div');
+        fallbackRow.id = 'st-coc6-composer-row';
+        fallbackRow.style.cssText = 'display:flex;justify-content:center;align-items:center;flex:0 0 100%;order:1;padding:2px 4px;';
+        let frame = 0;
+
+        function placeLauncher() {
+            frame = 0;
+            const composer = targetDoc.getElementById('send_form');
+            if (!composer) return;
+
+            const visibleBar = [...composer.querySelectorAll('[id="qr--bar"]')].find(bar =>
+                !bar.hidden && targetWin.getComputedStyle(bar).display !== 'none');
+            if (visibleBar) {
+                if (group.parentElement !== visibleBar) {
+                    visibleBar.append(group);
+                    fallbackRow.remove();
+                    placeWidgets();
+                }
+                return;
+            }
+
+            if (group.parentElement !== fallbackRow) fallbackRow.append(group);
+            if (fallbackRow.parentElement !== composer) {
+                const inputRow = composer.querySelector(':scope > #nonQRFormItems, :scope > #send_textarea');
+                composer.insertBefore(fallbackRow, inputRow ?? composer.firstChild);
+                placeWidgets();
+            }
+        }
+
+        const observer = new targetWin.MutationObserver(mutations => {
+            if (frame) return;
+            const composer = targetDoc.getElementById('send_form');
+            if (group.isConnected && composer && !mutations.some(mutation =>
+                mutation.target === composer || composer.contains(mutation.target))) return;
+            frame = targetWin.requestAnimationFrame(placeLauncher);
+        });
+        observer.observe(targetDoc.body, {
+            childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class', 'style']
+        });
+        placeLauncher();
+
+        return () => {
+            if (frame) targetWin.cancelAnimationFrame(frame);
+            observer.disconnect();
+            group.remove();
+            fallbackRow.remove();
+        };
+    }
+
+
+    const removeLauncher = mountComposerLauncher();
     if (typeof getScriptButtons === 'function' && typeof replaceScriptButtons === 'function') {
         const buttons = getScriptButtons();
-        const previous = buttons.find(button => button.name === '显隐跑团面板');
-        if (previous || !buttons.some(button => button.name === launcherName)) {
-            const retained = buttons.filter(button => button.name !== '显隐跑团面板');
-            if (!retained.some(button => button.name === launcherName)) {
-                retained.push({ name: launcherName, visible: previous?.visible ?? true });
-            }
-            replaceScriptButtons(retained);
-        }
-    } else if (typeof appendInexistentScriptButtons === 'function') {
-        appendInexistentScriptButtons([{ name: launcherName, visible: true }]);
-    }
-    let buttonListener;
-    if (typeof eventOn === 'function' && typeof getButtonEvent === 'function') {
-        buttonListener = eventOn(getButtonEvent(launcherName), togglePanel);
+        const retained = buttons.filter(button => button.name !== '显隐跑团面板' && button.name !== '跑团');
+        if (retained.length !== buttons.length) replaceScriptButtons(retained);
     }
     container.disposeCocDice = () => {
         listeners.abort();
         sizeObserver.disconnect();
         targetWin.clearTimeout(mvuState.job);
         for (const subscription of mvuState.subscriptions) subscription?.stop?.();
-        buttonListener?.stop?.();
+        removeLauncher();
         window.removeEventListener('pagehide', container.disposeCocDice);
         container.remove();
     };

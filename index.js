@@ -2,13 +2,9 @@
 import { mountDice } from './extension/widgets.js';
 
 const installation = Symbol.for('tavern-coc6-toolkit/native-extension');
-const panelMarker = 'tt-coc6-toolkit-tools';
-const modernMenuClass = 'list-group-item flex-container flexGap5 interactable';
 
 function buildRuntime() {
     const context = () => window.SillyTavern?.getContext?.() ?? {};
-    const callbacks = new Map();
-    const registered = new Map();
     const controller = new AbortController();
 
     function getChatMessages(range, options = {}) {
@@ -33,45 +29,7 @@ function buildRuntime() {
         return messages;
     }
 
-    function registerButton(button) {
-        registered.set(button.name, button);
-        updateLauncher();
-    }
-
-    function updateLauncher() {
-        const magicWand = document.getElementById('extensionsMenu');
-        if (!magicWand) return;
-        let group = document.getElementById(panelMarker);
-        if (!group) {
-            group = document.createElement('div');
-            group.id = panelMarker;
-            magicWand.append(group);
-        }
-        for (const { name, visible } of registered.values()) {
-            let control = [...group.children].find(button => button.dataset.label === name);
-            if (!control) {
-                control = document.createElement('button');
-                control.type = 'button';
-                control.className = modernMenuClass;
-                control.dataset.label = name;
-                control.textContent = name;
-                control.addEventListener('click', () => callbacks.get(name)?.(), { signal: controller.signal });
-                group.append(control);
-            }
-            control.hidden = !visible;
-        }
-    }
-
-    const observer = new MutationObserver(() => {
-        if (!document.getElementById(panelMarker)) updateLauncher();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-
     function eventOn(event, handler) {
-        if (event && event.toolkitButton) {
-            callbacks.set(event.toolkitButton, handler);
-            return { stop: () => callbacks.delete(event.toolkitButton) };
-        }
         const bus = context().eventSource;
         if (typeof bus?.on !== 'function' || typeof event !== 'string') return null;
         bus.on(event, handler);
@@ -103,15 +61,11 @@ function buildRuntime() {
         SillyTavern: { getCurrentChatId: () => context().getCurrentChatId?.() },
         getChatMessages,
         getLastMessageId: () => window.TavernHelper?.getLastMessageId?.() ?? (context().chat?.length ?? 0) - 1,
-        getButtonEvent: name => ({ toolkitButton: name }),
-        appendInexistentScriptButtons: buttons => buttons.forEach(registerButton),
         eventOn,
         waitGlobalInitialized
     };
     function dispose() {
         controller.abort();
-        observer.disconnect();
-        document.getElementById(panelMarker)?.remove();
     }
     return { api, dispose };
 }
