@@ -1,7 +1,7 @@
 {
   "type": "folder",
   "id": "d63198d6-0bc7-4329-bce7-2591df228cea",
-  "name": "调查员骰盅与手机工具",
+  "name": "调查员骰盅",
   "enabled": true,
   "icon": "fa-solid fa-dice-d20",
   "color": "#8d524c",
@@ -10,7 +10,7 @@
       "button": {
         "buttons": [
           {
-            "name": "显隐跑团面板",
+            "name": "跑团",
             "visible": true
           }
         ],
@@ -24,31 +24,9 @@
         "data": true
       },
       "id": "3c77dd4b-4a8e-43c5-bf96-b875210851fd",
-      "info": "调查员骰盅，支持多角色检定、六版阻力表、战斗轮、SAN 理智检定、AI 楼层导入、动态 MVU 同步及六款版式主题。",
+      "info": "调查员骰盅，支持多角色检定、六版阻力表、战斗轮、SAN 理智检定、AI 楼层导入、动态 MVU 同步、批量投掷及多款平面主题。",
       "name": "COC6_调查员跑团骰子",
       "type": "script"
-    },
-    {
-      "type": "script",
-      "id": "aeeb76a3-9dc8-44c0-990f-3297657a848f",
-      "name": "TauriTavern_手机兼容工具",
-      "enabled": true,
-      "info": "移动端世界书自定义排序、原生主题切换和 JSON 导入。",
-      "data": {},
-      "button": {
-        "enabled": true,
-        "buttons": [
-          {
-            "name": "手机兼容工具",
-            "visible": true
-          }
-        ]
-      },
-      "export_with": {
-        "button": true,
-        "data": true
-      },
-      "content": "const repository = \"1842a-droid/tavern-coc6-toolkit\";\nconst path = \"dist/mobile-compat.js\";\nconst cachedRef = window.parent.__tavernCoc6ToolkitRef;\nif (!cachedRef || Date.now() - cachedRef.at > 60000) {\n    const request = fetch('https://api.github.com/repos/' + repository + '/git/ref/heads/main?minute=' + Math.floor(Date.now() / 60000),\n        { cache: 'no-cache', signal: AbortSignal.timeout?.(9000) })\n        .then(response => response.ok ? response.json() : null)\n        .then(ref => /^[a-f0-9]{40}$/.test(ref?.object?.sha || '') ? ref.object.sha : null)\n        .catch(() => null);\n    window.parent.__tavernCoc6ToolkitRef = { at: Date.now(), request };\n}\nconst revision = await window.parent.__tavernCoc6ToolkitRef.request;\nconst source = 'https://raw.githubusercontent.com/' + repository + '/' + (revision || 'main') + '/' + path;\nconst code = await fetch(source, { cache: 'no-cache', signal: AbortSignal.timeout?.(13000) })\n    .then(response => {\n        if (!response.ok) throw new Error('GitHub HTTP ' + response.status);\n        return response.text();\n    })\n    .catch(() => null);\nif (code === null) {\n    await import('https://testingcf.jsdelivr.net/gh/' + repository + '@' + (revision || 'main') + '/' + path);\n} else {\n    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));\n    try { await import(url); }\n    finally { URL.revokeObjectURL(url); }\n}\n// The remote module owns cleanup on pagehide.\n"
     }
   ]
 }

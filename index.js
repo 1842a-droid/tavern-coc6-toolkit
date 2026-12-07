@@ -1,5 +1,5 @@
 
-import { mountDice, mountMobileTools } from './extension/widgets.js';
+import { mountDice } from './extension/widgets.js';
 
 const installation = Symbol.for('tavern-coc6-toolkit/native-extension');
 const panelMarker = 'tt-coc6-toolkit-tools';
@@ -125,7 +125,6 @@ function activate() {
     const runtime = buildRuntime();
     const stop = () => {
         document.getElementById('st-coc6-dice-widget')?.disposeCocDice?.();
-        document.getElementById('tt-mobile-compat')?.dispose?.();
         runtime.dispose();
         delete window[installation];
         window.removeEventListener('pagehide', stop);
@@ -134,7 +133,6 @@ function activate() {
     window.addEventListener('pagehide', stop, { once: true });
     try {
         mountDice(runtime.api);
-        mountMobileTools(runtime.api);
     } catch (error) {
         stop();
         console.error('[调查员骰盅] 扩展启动失败。', error);
