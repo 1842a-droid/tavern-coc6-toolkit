@@ -38,7 +38,7 @@
     const themeGroups = [
         ['mystery', '调查与旧物'],
         ['night', '夜色与深渊'],
-        ['east', '东方纸墨'],
+        ['east', '和风与东方'],
         ['daily', '手账日常'],
         ['mascot', '角色贴纸']
     ];
@@ -62,6 +62,10 @@
         '绯玉园': { id: 'garden', group: 'east', subtitle: '海棠窗框、冷青与朱砂签条', colors: ['#f6efe6','#ecefe7','#e0e7dc','#8b3d3b','#263833','#536760','#e8d9d2','#316956','#8e382e','#6c4b84'] },
         '水墨': { id: 'ink', group: 'east', subtitle: '飞白毛边、宣纸与印章', colors: ['#f5f2e9','#eeebe0','#e4e1d5','#35443a','#232820','#535b50','#e0e5d9','#29543e','#8a3d30','#63467c'] },
         '和纸 · 青海波': { id: 'washi', group: 'east', subtitle: '靛蓝青海波、朱印和生成色纸', colors: ['#f7f5f0','#efece4','#e5e0d4','#2e4a6b','#24282e','#5a5e64','#dfe3ea','#36614c','#a83a2f','#5f4c7a'] },
+        '樱吹雪': { id: 'sakura', group: 'east', subtitle: '樱花角饰、飘落花瓣和淡樱纸', colors: ['#fbf8f7','#f5efee','#ecdfe0','#a84a63','#3d2a2f','#6e5a5f','#f2dde2','#3a6650','#a83a3e','#6a4f86'] },
+        '枯山水': { id: 'zen', group: 'east', subtitle: '耙纹白砂、置石和木缘侧', colors: ['#f4f3ef','#ebe9e3','#dfdcd3','#4f5a4c','#2a2c28','#5e605a','#e1e3da','#3b6249','#94413a','#5f5079'] },
+        '朱漆鸟居': { id: 'torii', group: 'east', subtitle: '朱漆横梁、黑笠木和金色包角', colors: ['#f9f6f1','#f1ece4','#e7dfd3','#b23a2a','#2b2421','#655a52','#f1dcd5','#36614b','#a0302a','#5f4a7a'] },
+        '夏祭灯笼': { id: 'matsuri', group: 'east', dark: true, subtitle: '靛青夜色、红白纸灯笼串', colors: ['#1b1f2b','#232838','#2d3346','#e0574a','#efe9df','#b5b1a8','#3a2f38','#9ed8b0','#ff9f92','#cdb6ef'] },
 
         '奶油邮局手账': { id: 'post-journal', group: 'daily', subtitle: '邮票齿孔、方格手账和邮戳', colors: ['#fbf7ee','#f5eee1','#ecdfc9','#a45931','#45302a','#77594c','#f0dcc4','#35654b','#9c3a33','#6a5486'] },
         '晴日信箱': { id: 'sun-letter', group: 'daily', subtitle: '航空信封红蓝斜纹和太阳', colors: ['#fbfaf5','#f3f2e8','#e9e7d6','#245889','#26374a','#536273','#e1e9f1','#2b6754','#a0383d','#5e5593'] },
@@ -195,6 +199,20 @@
             ink: { w: 12, repeat: 'round', body: `<path d="${edge(.5, t => 3 * noise(t, .3))}" fill="#efece1"/>
                 <path fill-rule="evenodd" fill="#2b302b" fill-opacity=".86" d="${edge(5.5, t => 3 * noise(t, 2.1))} ${edge(10.5, t => 2.4 * noise(t, 4.4))}"/>
                 <path d="${rectP(17)}" fill="none" stroke="#2b302b" stroke-opacity=".3" stroke-width=".7"/>` },
+            sakura: { w: 12, repeat: 'stretch', body: `<rect width="72" height="72" rx="6" fill="#fbf2f3"/>
+                <path d="${rectP(5)}" fill="none" stroke="#d89aa8"/><path d="${rectP(9)}" fill="none" stroke="#e7bcc6" stroke-width=".6"/>
+                ${[[9, 9], [63, 9], [9, 63], [63, 63]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="7.5" fill="#fbf2f3"/>${[0, 72, 144, 216, 288].map(a => `<ellipse cx="${(x + 3.6 * Math.cos((a - 90) * Math.PI / 180)).toFixed(2)}" cy="${(y + 3.6 * Math.sin((a - 90) * Math.PI / 180)).toFixed(2)}" rx="2.3" ry="3.3" transform="rotate(${a} ${(x + 3.6 * Math.cos((a - 90) * Math.PI / 180)).toFixed(2)} ${(y + 3.6 * Math.sin((a - 90) * Math.PI / 180)).toFixed(2)})" fill="#f2b3c3"/>`).join('')}<circle cx="${x}" cy="${y}" r="1.4" fill="#b0506a"/>`).join('')}` },
+            zen: { w: 12, repeat: 'round', body: `<rect width="72" height="72" fill="#6b5d4f"/>
+                <path d="${rectP(3.5)} ${rectP(7.5)}" fill="none" stroke="#4a3f35" stroke-width=".9"/>
+                <path fill-rule="evenodd" d="${ring(11, 25)}" fill="#e9e6dd"/>
+                <path d="${rectP(14.5)} ${rectP(17.5)} ${rectP(20.5)}" fill="none" stroke="#c9c4b6" stroke-width=".7"/>` },
+            torii: { w: 12, repeat: 'stretch', body: `<rect width="72" height="72" fill="#b23a2a"/><rect width="72" height="4" fill="#2b2421"/>
+                <path d="${rectP(9)}" fill="none" stroke="#e8b9a8" stroke-width=".8"/><path d="${rectP(14)}" fill="#f9f6f1"/>
+                ${corners((x, y, r) => `<g transform="rotate(${r} ${x} ${y}) translate(${x} ${y})"><path d="M0 0H9V3H3V9H0Z" fill="#c9a24a"/></g>`)}` },
+            matsuri: { w: 12, repeat: 'round', body: `<rect width="72" height="72" rx="4" fill="#232838"/>
+                <path d="${rectP(6)}" fill="none" stroke="#8a8fa8" stroke-width=".6"/>
+                ${perSide((x, y) => { const c = v => Math.min(Math.max(v, 6), 66); const red = (x + y) % 24 === 6; return `<ellipse cx="${c(x)}" cy="${c(y)}" rx="2.6" ry="3.4" fill="${red ? '#e0574a' : '#f3e6c8'}"/>`; })}
+                <path d="${rectP(15)}" fill="none" stroke="#e0574a" stroke-opacity=".7" stroke-width=".6"/>` },
             washi: { w: 11, repeat: 'round', body: `<defs><pattern id="w" width="12" height="12" patternUnits="userSpaceOnUse">${[[0, 0], [12, 0], [6, 6], [0, 12], [12, 12]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="#2e4a6b"/><circle cx="${x}" cy="${y}" r="4.4" fill="none" stroke="#f4f1ea" stroke-width=".8"/><circle cx="${x}" cy="${y}" r="2.6" fill="none" stroke="#f4f1ea" stroke-width=".8"/><circle cx="${x}" cy="${y}" r="1" fill="#f4f1ea"/>`).join('')}</pattern></defs>
                 <rect width="72" height="72" fill="#f4f1ea"/><path fill-rule="evenodd" d="${ring(2, 12)}" fill="url(#w)"/>
                 <path d="${rectP(15.5)}" fill="none" stroke="#b5483c" stroke-width=".8"/>` },
@@ -831,7 +849,7 @@ button.edition-card {
 :host([data-design="library"]), .edition-card[data-style="library"] {
     --art: linear-gradient(0deg, #8a6440 0 5px, #5b3f29 5px 7px, transparent 7px),
         linear-gradient(90deg, #33251b 0 52%, #33251bcc 58%, transparent 66%),
-        repeating-linear-gradient(90deg, #6b3b2e 0 9px, #2f4a3d 9px 15px, #8a6a3a 15px 23px, #3b3550 23px 30px, #5a2f2a 30px 35px, #4b5a4a 35px 43px), #33251b;
+        repeating-linear-gradient(90deg, #5a3d2a 0 9px, #4a3222 9px 15px, #6b4a32 15px 23px, #3f2a1d 23px 30px, #604230 30px 35px, #533826 35px 43px), #33251b;
 }
 :host([data-design="library"]) { font-family: "Noto Serif SC", "Songti SC", SimSun, serif; --head-ink: #f3e8d6; --badge-ink: #d8b77c; --head-rule: 3px solid #c4a05a;
     --mark-bg: linear-gradient(145deg, #d6b56c, #9c7a3a); --mark-ink: #2e2116; --mark-border: 1px solid #f0d89c; --mark-radius: 4px;
@@ -1120,7 +1138,7 @@ button.edition-card {
 
 /* 自嘲熊 · 涂鸦信纸 */
 :host([data-design="comic"]), .edition-card[data-style="comic"] {
-    --art: radial-gradient(circle, #1a242d30 0 1px, transparent 1.5px) top right / 6px 6px, linear-gradient(106deg, #fffaf1 0 70%, #f2d4bd 70%);
+    --art: radial-gradient(ellipse 24px 14px at 64% 50%, #fffdf8 0 90%, #23282c 92% 100%, transparent 102%), linear-gradient(106deg, #fffaf1 0 70%, #f2d4bd 70%);
 }
 :host([data-design="comic"]) { --line: #282a2d55; font-family: "Nunito", "Microsoft YaHei", sans-serif; --head-rule: 2px solid #252b30;
     --title-font: 900 19px/1.3 "Barlow", "Microsoft YaHei", sans-serif;
@@ -1145,6 +1163,72 @@ button.edition-card {
     --card-radius: 10px 10px 4px 4px; --btn-radius: 10px; --btn-bg: #8b4b26; --btn-ink: #fff6d8; --glyph: "●"; --glyph-ink: #c88a3e; --result-edge: 3px solid #b5773f; }
 :host([data-design="pudding"]) :is(.title-mark,.float-ball) .dice-mark { visibility: hidden; }
 :host([data-design="pudding"]) .result-card { border-top: 4px solid #b5773f; }
+
+/* 樱吹雪 */
+:host([data-design="sakura"]), .edition-card[data-style="sakura"] {
+    --art: radial-gradient(ellipse 5px 3.5px at 58% 28%, #f2b3c3 95%, transparent), radial-gradient(ellipse 4px 3px at 66% 62%, #f6c6d2 95%, transparent),
+        radial-gradient(ellipse 5px 3.5px at 72% 36%, #eba6b8 95%, transparent), radial-gradient(ellipse 3.5px 2.5px at 52% 70%, #f6c6d2 95%, transparent),
+        radial-gradient(circle at 64% 150%, #f5d5dd 0 36px, transparent 37px), linear-gradient(180deg, #fdf5f6, #f7e8eb);
+}
+:host([data-design="sakura"]) { --head-ink: var(--text-main); --badge-ink: var(--text-muted); --tool-bg: #ffffffcc; --tool-ink: var(--text-main); --tool-border: 1px solid var(--line); font-family: "Noto Serif JP", "Noto Serif SC", SimSun, serif; --head-rule: 2px solid #d89aa8;
+    --mark-bg: #fbeff2; --mark-ink: #a84a63; --mark-border: 1px solid #e3a9b7; --mark-radius: 50%;
+    --tabs-bg: #faf3f4; --tab-radius: 12px 12px 3px 3px; --tab-on-bg: #f1d7de; --tab-on-ink: #8a3a50; --tab-on-border: #e3b4c0;
+    --card-radius: 10px 3px; --btn-radius: 12px; --btn-bg: #a84a63; --btn-ink: #fff6f8; --glyph: "✿"; --glyph-ink: #e39aae; --result-edge: 3px solid #e3a9b7; }
+
+/* 枯山水 */
+:host([data-design="zen"]), .edition-card[data-style="zen"] {
+    --art: radial-gradient(ellipse 15px 10px at 64% 55%, #6d6f68 0 92%, transparent 98%), radial-gradient(ellipse 7px 5px at 72% 40%, #84867e 0 92%, transparent 98%),
+        repeating-radial-gradient(ellipse at 64% 55%, transparent 0 18px, #c3beaf 18px 19px, transparent 19px 23px),
+        repeating-linear-gradient(0deg, #ebe8df 0 4px, #d6d2c5 4px 5px);
+}
+:host([data-design="zen"]) { --head-ink: var(--text-main); --badge-ink: var(--text-muted); --tool-bg: #ffffffcc; --tool-ink: var(--text-main); --tool-border: 1px solid var(--line); font-family: "Noto Serif JP", "Noto Serif SC", SimSun, serif; --head-rule: 3px solid #6b5d4f;
+    --mark-bg: #5e605a; --mark-ink: #f1efe8; --mark-border: 1px solid #45473f; --mark-radius: 46% 54% 50% 50% / 58% 52% 48% 42%;
+    --tabs-bg: #eeece6; --tab-radius: 0; --tab-on-bg: transparent; --tab-on-ink: #2a2c28; --tab-on-border: transparent; --tab-on-shadow: inset 0 -2px #4f5a4c;
+    --card-radius: 2px; --chip-radius: 2px; --btn-radius: 2px; --btn-bg: #4f5a4c; --btn-ink: #f4f3ef; --glyph: "〜"; --glyph-ink: #8f927f; --result-edge: 3px solid #6b5d4f;
+    --body-bg: repeating-linear-gradient(0deg, #4f5a4c08 0 1px, transparent 1px 7px), var(--bg-main); }
+
+/* 朱漆鸟居 */
+:host([data-design="torii"]), .edition-card[data-style="torii"] {
+    --art: linear-gradient(180deg, #2b2421 0 4px, #b23a2a 4px 11px, transparent 11px),
+        linear-gradient(90deg, transparent 0 56%, #b23a2a 56% 59%, transparent 59% 70%, #b23a2a 70% 73%, transparent 73%),
+        radial-gradient(ellipse 70% 90% at 64% 120%, #f0d9cf, transparent 70%), #f7f1e8;
+}
+:host([data-design="torii"]) { --head-ink: var(--text-main); --badge-ink: var(--text-muted); --tool-bg: #ffffffcc; --tool-ink: var(--text-main); --tool-border: 1px solid var(--line); font-family: "Noto Serif JP", "Noto Serif SC", SimSun, serif; --head-rule: 3px solid #b23a2a;
+    --mark-bg: #b23a2a; --mark-ink: #fbefe4; --mark-border: 1px solid #2b2421; --mark-radius: 2px;
+    --tabs-bg: #f3ede4; --tab-radius: 0; --tab-on-bg: #b23a2a; --tab-on-ink: #fff4ea; --tab-on-border: #b23a2a; --tab-on-shadow: inset 0 3px #2b2421;
+    --card-radius: 0; --chip-radius: 0; --btn-radius: 0; --btn-bg: #b23a2a; --btn-ink: #fff6ee; --btn-shadow: inset 0 3px #2b2421;
+    --glyph: "⛩"; --glyph-ink: #b23a2a; --result-edge: 4px solid #b23a2a; }
+:host([data-design="torii"]) .section-label { border-bottom: 1px solid #d9b3a8; padding-bottom: 3px; }
+
+/* 夏祭灯笼 */
+:host([data-design="matsuri"]), .edition-card[data-style="matsuri"] {
+    --art: radial-gradient(ellipse 7px 9px at 56% 52%, #e0574a 0 92%, transparent 98%), radial-gradient(ellipse 7px 9px at 63% 62%, #f3e6c8 0 92%, transparent 98%),
+        radial-gradient(ellipse 7px 9px at 70% 52%, #e0574a 0 92%, transparent 98%), radial-gradient(ellipse 30% 70% at 63% 60%, #e0574a33, transparent 70%),
+        linear-gradient(172deg, transparent 0 38%, #8a8fa877 38% 39.5%, transparent 39.5%), linear-gradient(180deg, #171b27, #262c40);
+}
+:host([data-design="matsuri"]) { --line: #b5b1a830; --head-ink: #f5ecdc; --badge-ink: #e0574a; --head-rule: 2px solid #e0574a;
+    --mark-bg: #e0574a; --mark-ink: #fff3e6; --mark-border: 1px solid #f3e6c8; --mark-radius: 45%/50%; --mark-shadow: 0 0 16px #e0574a66;
+    --tool-border: 1px solid #f3e6c855; --tabs-bg: #1e2231; --tab-radius: 4px; --tab-on-bg: #3a2f38; --tab-on-ink: #ffd8cf; --tab-on-border: transparent; --tab-on-shadow: inset 0 -2px #e0574a;
+    --card-radius: 6px; --btn-radius: 99px; --btn-bg: #e0574a; --btn-ink: #fff6ee; --glyph: "◉"; --glyph-ink: #e0574a; --result-edge: 3px solid #e0574a; }
+
+/* 所有主题：紧凑题头，标题单行；导航文字不换行。 */
+:host .panel .panel-header { min-height: 0; padding: 7px 10px 7px 12px; align-items: center; }
+:host .panel .panel-title { align-self: center; gap: 8px; }
+:host .panel .title-mark { width: 30px; height: 30px; }
+:host .panel .title-mark .dice-mark { width: 18px; height: 18px; }
+:host .panel .title-name { font-size: 16px; line-height: 1.25; letter-spacing: .06em; white-space: nowrap; }
+:host .panel .panel-title-badge { display: none; }
+:host .panel .close-btn { width: 30px; height: 30px; font-size: 19px; }
+:host .panel .panel-sync-btn { min-height: 30px; padding: 2px 7px; font-size: 12px; white-space: nowrap; }
+:host .panel .nav-tabs { padding: 5px 6px; gap: 2px; }
+:host .panel .nav-tab { min-height: 31px; padding: 3px 0; font-size: 12.5px; letter-spacing: 0; white-space: nowrap; }
+:host([data-design="handheld"]) .panel .panel-header { padding-bottom: 15px; }
+:host([data-design="handheld"]) .panel .title-mark .dice-mark { width: 12px; height: 12px; }
+@media (max-width: 380px) {
+    :host .panel .title-name { font-size: 15px; letter-spacing: .02em; }
+    :host .panel .nav-tab { font-size: 11.5px; }
+    :host .panel .nav-tabs { padding-inline: 4px; }
+}
 
 /* 红白游戏机：不对称圆角机身 */
 :host([data-design="handheld"]) .panel { border-radius: 14px 14px 46px 14px; }
@@ -1188,7 +1272,7 @@ button.edition-card {
         <header class="panel-header" id="drag-header" title="可拖动面板">
             <div class="panel-title">
                 <span class="title-mark">${diceIcon}</span>
-                <div><div class="title-name">调查员骰盅</div><div class="panel-title-badge">CALL OF CTHULHU · 6E</div></div>
+                <div class="title-name">调查员骰盅</div>
             </div>
             <div class="panel-tools">
                 <button type="button" class="panel-sync-btn" id="btn-sync-roles" title="读取最新楼层的角色变量">同步角色</button>
