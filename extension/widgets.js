@@ -285,6 +285,559 @@ export function mountDice(runtime) {
     if (!Object.hasOwn(THEMES, state.currentTheme)) state.currentTheme = '档案';
     state.selectedCharIds = [state.characters[0].id];
 
+    // ===== COC6 车卡 =====
+    const coc6Attributes = [
+        { key: 'STR', name: '力量', dice: '3d6' }, { key: 'CON', name: '体质', dice: '3d6' },
+        { key: 'POW', name: '意志', dice: '3d6' }, { key: 'DEX', name: '敏捷', dice: '3d6' },
+        { key: 'APP', name: '外貌', dice: '3d6' }, { key: 'SIZ', name: '体型', dice: '2d6+6' },
+        { key: 'INT', name: '智力', dice: '2d6+6' }, { key: 'EDU', name: '教育', dice: '3d6+3' }
+    ];
+    const coc6Skills = {
+        '会计': 10, '人类学': 1, '考古学': 1, '艺术': 5, '天文学': 1, '议价': 5, '生物学': 1, '化学': 1,
+        '攀爬': 40, '隐藏': 15, '手艺': 5, '信用评级': 15, '克苏鲁神话': 0, '乔装': 1, '闪避': 'DEX*2',
+        '汽车驾驶': 20, '电气维修': 10, '话术': 5, '急救': 30, '地质学': 1, '躲藏': 10, '历史': 20,
+        '跳跃': 25, '法律': 5, '图书馆使用': 25, '聆听': 25, '锁匠': 1, '武术': 1, '机械维修': 20,
+        '医学': 5, '博物学': 10, '导航': 10, '神秘学': 5, '操作重型机械': 1, '外语': 1, '母语': 'EDU*5',
+        '说服': 15, '药学': 1, '摄影': 10, '物理': 1, '驾驶': 1, '精神分析': 1, '心理学': 5, '骑术': 5,
+        '潜行': 10, '侦查': 25, '游泳': 25, '投掷': 25, '追踪': 10,
+        '拳击': 50, '擒抱': 25, '头锤': 10, '踢击': 25, '手枪': 20, '步枪': 25, '霰弹枪': 30, '冲锋枪': 15, '机枪': 15
+    };
+    const coc6Occupations = {
+        '私家侦探': ['话术', '法律', '图书馆使用', '锁匠', '心理学', '侦查', '摄影', '手枪'],
+        '记者': ['艺术', '历史', '图书馆使用', '母语', '说服', '心理学', '摄影', '话术'],
+        '医生': ['急救', '外语', '医学', '心理学', '生物学', '药学', '信用评级', '精神分析'],
+        '大学教授': ['图书馆使用', '外语', '母语', '说服', '心理学', '信用评级', '历史', '考古学'],
+        '古董商': ['会计', '议价', '艺术', '历史', '图书馆使用', '外语', '侦查', '信用评级'],
+        '警探': ['话术', '法律', '聆听', '心理学', '侦查', '手枪', '擒抱', '躲藏'],
+        '作家': ['艺术', '历史', '图书馆使用', '博物学', '神秘学', '外语', '母语', '心理学'],
+        '士兵': ['攀爬', '闪避', '急救', '躲藏', '聆听', '潜行', '步枪', '机械维修'],
+        '神职人员': ['会计', '历史', '图书馆使用', '聆听', '外语', '说服', '心理学', '信用评级'],
+        '运动员': ['攀爬', '闪避', '跳跃', '骑术', '游泳', '投掷', '拳击', '擒抱'],
+        '艺术家': ['艺术', '手艺', '历史', '摄影', '心理学', '外语', '侦查', '话术'],
+        '考古学家': ['考古学', '人类学', '历史', '图书馆使用', '导航', '外语', '侦查', '攀爬'],
+        '自定义': []
+    };
+    const creator = { draft: null, filter: 'mine', notice: '' };
+
+    // 支持 3d6、2d6+6、3d6*5 这类写法。
+    function rollFormula(formula) {
+        const match = /^(.*?)(?:\s*[*×xX]\s*(\d+))?$/.exec(String(formula).trim());
+        const parsed = match && parseDiceExpression(match[1]);
+        if (!parsed) return null;
+        const result = rollExpression(parsed);
+        const times = Number(match[2] || 1);
+        return { total: result.total * times, text: describeExpression(result) + (times > 1 ? ` ×${times}` : '') };
+    }
+
+    function newCreatorDraft() {
+        const attrs = Object.fromEntries(coc6Attributes.map(({ key, dice }) => [key, { dice, value: rollFormula(dice).total }]));
+        return { name: '', occupation: '私家侦探', occSkills: [...coc6Occupations['私家侦探']], attrs, custom: [], extraSkills: {}, alloc: {}, log: [] };
+    }
+
+    function creatorDerived(draft) {
+        const v = key => draft.attrs[key].value;
+        const strSiz = v('STR') + v('SIZ');
+        const db = strSiz <= 12 ? '-1D6' : strSiz <= 16 ? '-1D4' : strSiz <= 24 ? '0' : strSiz <= 32 ? '+1D4' : strSiz <= 40 ? '+1D6'
+            : '+' + (Math.ceil((strSiz - 40) / 16) + 1) + 'D6';
+        const mythos = skillTotal(draft, '克苏鲁神话');
+        return {
+            HP: Math.ceil((v('CON') + v('SIZ')) / 2), MP: v('POW'), SAN: Math.min(99 - mythos, v('POW') * 5), SANMax: 99 - mythos,
+            luck: Math.min(99, v('POW') * 5), idea: Math.min(99, v('INT') * 5), know: Math.min(99, v('EDU') * 5), db,
+            occPoints: v('EDU') * 20, intPoints: v('INT') * 10
+        };
+    }
+
+    function skillBase(draft, name) {
+        const base = Object.hasOwn(draft.extraSkills, name) ? draft.extraSkills[name] : coc6Skills[name];
+        if (typeof base === 'number') return base;
+        const [key, times] = String(base).split('*');
+        return Math.min(99, (draft.attrs[key]?.value ?? 0) * Number(times));
+    }
+
+    function skillTotal(draft, name) {
+        const alloc = draft.alloc[name] ?? {};
+        return skillBase(draft, name) + (alloc.occ || 0) + (alloc.int || 0);
+    }
+
+    function creatorSpent(draft) {
+        return Object.values(draft.alloc).reduce((sum, alloc) => ({ occ: sum.occ + (alloc.occ || 0), int: sum.int + (alloc.int || 0) }), { occ: 0, int: 0 });
+    }
+
+    function renderCreatorTab(container) {
+        const draft = creator.draft ??= newCreatorDraft();
+        const names = [...Object.keys(coc6Skills), ...Object.keys(draft.extraSkills)];
+        const visible = names.filter(name => creator.filter === 'all' || draft.occSkills.includes(name)
+            || (draft.alloc[name]?.occ || draft.alloc[name]?.int) || Object.hasOwn(draft.extraSkills, name));
+        container.innerHTML = `
+            <div class="split">
+                <h3 class="section-label">投掷调查员 · COC6</h3>
+                <button type="button" class="btn-secondary" id="creator-close">返回</button>
+            </div>
+            <section class="section-card">
+                <div class="field-grid">
+                    <label class="form-group"><span class="form-label">姓名</span><input class="form-input" id="creator-name" maxlength="80" value="${escapeHtml(draft.name)}" placeholder="调查员姓名"></label>
+                    <label class="form-group"><span class="form-label">职业</span><select class="form-input" id="creator-occupation">
+                        ${Object.keys(coc6Occupations).map(name => `<option ${name === draft.occupation ? 'selected' : ''}>${name}</option>`).join('')}
+                    </select></label>
+                </div>
+            </section>
+            <section class="section-card">
+                <div class="section-label"><span>属性</span><button type="button" class="btn-secondary" id="creator-reroll-all">全部重投</button></div>
+                <div class="creator-attrs">
+                    ${coc6Attributes.map(({ key, name }) => `<div class="creator-attr">
+                        <span class="creator-attr-name">${name}<small>${key}</small></span>
+                        <span class="creator-dice number">${draft.attrs[key].dice}</span>
+                        <input class="form-input number" type="number" min="1" max="99" data-attr="${key}" value="${draft.attrs[key].value}" aria-label="${name}">
+                        <span class="creator-x5 number" data-x5="${key}">×5 = ${draft.attrs[key].value * 5}</span>
+                        <button type="button" class="btn-icon" data-reroll="${key}" title="单独投掷${name}" aria-label="单独投掷${name}">🎲</button>
+                    </div>`).join('')}
+                    ${draft.custom.map((attr, index) => `<div class="creator-attr">
+                        <span class="creator-attr-name">${escapeHtml(attr.name)}<small>自定义</small></span>
+                        <span class="creator-dice number">${escapeHtml(attr.dice)}</span>
+                        <input class="form-input number" type="number" min="0" max="999" data-custom="${index}" value="${attr.value}" aria-label="${escapeHtml(attr.name)}">
+                        <button type="button" class="link-btn" data-custom-remove="${index}">移除</button>
+                        <button type="button" class="btn-icon" data-custom-reroll="${index}" aria-label="投掷${escapeHtml(attr.name)}">🎲</button>
+                    </div>`).join('')}
+                </div>
+                <div class="custom-roll-box">
+                    <input class="form-input" id="creator-attr-name" placeholder="新属性名，如 信仰">
+                    <input class="form-input number" id="creator-attr-dice" placeholder="3d6*5" style="max-width:7em">
+                    <button type="button" class="btn-secondary" id="creator-attr-add">添加属性</button>
+                </div>
+                <p class="hint" id="creator-roll-log">${escapeHtml(draft.log.at(-1) ?? '点 🎲 可以单独重投某项属性，也可以直接改数值。')}</p>
+            </section>
+            <section class="section-card">
+                <h3 class="section-label">衍生数值</h3>
+                <div class="creator-derived" id="creator-derived"></div>
+            </section>
+            <section class="section-card">
+                <div class="section-label"><span>技能点分配</span>
+                    <select class="form-input" id="creator-filter" style="width:auto;min-height:29px;padding:2px 6px">
+                        <option value="mine" ${creator.filter === 'mine' ? 'selected' : ''}>职业与已分配</option>
+                        <option value="all" ${creator.filter === 'all' ? 'selected' : ''}>全部技能</option>
+                    </select></div>
+                <div class="creator-points" id="creator-points"></div>
+                <p class="hint">★ 为职业技能，只有职业技能能用职业点；兴趣点可以加到任何技能。</p>
+                <div class="creator-skills">
+                    <div class="creator-skill head"><span></span><span>技能</span><span>基础</span><span>职业</span><span>兴趣</span><span>合计</span></div>
+                    ${visible.map(name => {
+                        const occ = draft.occSkills.includes(name);
+                        const alloc = draft.alloc[name] ?? {};
+                        return `<div class="creator-skill ${occ ? 'occ' : ''}">
+                            <button type="button" class="creator-star" data-occ-toggle="${escapeHtml(name)}" aria-pressed="${occ}" title="设为职业技能">${occ ? '★' : '☆'}</button>
+                            <span>${escapeHtml(name)}</span>
+                            <span class="number" data-base="${escapeHtml(name)}">${skillBase(draft, name)}</span>
+                            <input class="form-input number" type="number" min="0" max="99" data-alloc="occ" data-skill="${escapeHtml(name)}" value="${alloc.occ || ''}" ${occ ? '' : 'disabled'} aria-label="${escapeHtml(name)} 职业点">
+                            <input class="form-input number" type="number" min="0" max="99" data-alloc="int" data-skill="${escapeHtml(name)}" value="${alloc.int || ''}" aria-label="${escapeHtml(name)} 兴趣点">
+                            <strong class="number val" data-total="${escapeHtml(name)}">${skillTotal(draft, name)}</strong>
+                        </div>`;
+                    }).join('')}
+                </div>
+                <div class="custom-roll-box">
+                    <input class="form-input" id="creator-skill-name" placeholder="新技能名，如 外语（拉丁语）">
+                    <input class="form-input number" type="number" id="creator-skill-base" min="0" max="99" placeholder="基础" style="max-width:5em">
+                    <button type="button" class="btn-secondary" id="creator-skill-add">添加技能</button>
+                </div>
+            </section>
+            <section class="section-card">
+                <label class="hint"><input type="checkbox" id="creator-to-lore" ${loreSettings.auto ? 'checked' : ''}> 同时写入世界书条目（${escapeHtml(currentBook() || '未选择世界书')}）</label>
+                <p class="result-error" id="creator-error" hidden></p>
+                <div class="btn-action-row">
+                    <button type="button" class="btn-primary" id="creator-save">保存调查员</button>
+                    <button type="button" class="btn-secondary" id="creator-reset">整张重来</button>
+                </div>
+                <p class="hint" aria-live="polite">${escapeHtml(creator.notice)}</p>
+            </section>
+        `;
+        const $ = selector => container.querySelector(selector);
+        function refresh() {
+            const d = creatorDerived(draft);
+            const spent = creatorSpent(draft);
+            $('#creator-derived').innerHTML = [['HP', d.HP], ['MP', d.MP], ['SAN', `${d.SAN}/${d.SANMax}`], ['幸运', d.luck], ['灵感', d.idea],
+                ['知识', d.know], ['伤害加值', d.db]].map(([label, value]) => `<span class="creator-chip"><small>${label}</small><b class="number">${value}</b></span>`).join('');
+            const left = (total, used) => `<b class="number ${used > total ? 'over' : ''}">${total - used}</b> / ${total}`;
+            $('#creator-points').innerHTML = `<span>职业点（EDU×20）剩余 ${left(d.occPoints, spent.occ)}</span><span>兴趣点（INT×10）剩余 ${left(d.intPoints, spent.int)}</span>`;
+            container.querySelectorAll('[data-base]').forEach(cell => { cell.textContent = skillBase(draft, cell.dataset.base); });
+            container.querySelectorAll('[data-total]').forEach(cell => {
+                const total = skillTotal(draft, cell.dataset.total);
+                cell.textContent = total;
+                cell.classList.toggle('over', total > 99);
+            });
+            coc6Attributes.forEach(({ key }) => { const cell = container.querySelector(`[data-x5="${key}"]`); if (cell) cell.textContent = `×5 = ${draft.attrs[key].value * 5}`; });
+        }
+        refresh();
+        const rerender = () => { const top = container.scrollTop; renderCreatorTab(container); container.scrollTop = top; };
+        $('#creator-close').onclick = () => { state.currentTab = 'chars'; renderTabContent(true); };
+        $('#creator-name').oninput = event => { draft.name = event.target.value; };
+        $('#creator-occupation').onchange = event => {
+            draft.occupation = event.target.value;
+            if (draft.occupation !== '自定义') draft.occSkills = [...coc6Occupations[draft.occupation]];
+            for (const [name, alloc] of Object.entries(draft.alloc)) if (!draft.occSkills.includes(name)) alloc.occ = 0;
+            rerender();
+        };
+        $('#creator-filter').onchange = event => { creator.filter = event.target.value; rerender(); };
+        $('#creator-reroll-all').onclick = () => {
+            for (const { key, name, dice } of coc6Attributes) draft.attrs[key].value = rollFormula(dice).total;
+            draft.log.push('全部重投：' + coc6Attributes.map(({ key, name }) => `${name} ${draft.attrs[key].value}`).join(' · '));
+            rerender();
+        };
+        container.querySelectorAll('[data-reroll]').forEach(button => button.onclick = () => {
+            const attr = coc6Attributes.find(item => item.key === button.dataset.reroll);
+            const result = rollFormula(draft.attrs[attr.key].dice);
+            draft.attrs[attr.key].value = result.total;
+            draft.log.push(`${attr.name}：${result.text}`);
+            rerender();
+        });
+        container.querySelectorAll('[data-custom-reroll]').forEach(button => button.onclick = () => {
+            const attr = draft.custom[Number(button.dataset.customReroll)];
+            const result = rollFormula(attr.dice);
+            attr.value = result.total;
+            draft.log.push(`${attr.name}：${result.text}`);
+            rerender();
+        });
+        container.querySelectorAll('[data-custom-remove]').forEach(button => button.onclick = () => {
+            draft.custom.splice(Number(button.dataset.customRemove), 1);
+            rerender();
+        });
+        $('#creator-attr-add').onclick = () => {
+            const name = $('#creator-attr-name').value.trim();
+            const dice = $('#creator-attr-dice').value.trim() || '3d6*5';
+            const result = rollFormula(dice);
+            if (!safeCharacterName(name) || !result || draft.custom.some(attr => attr.name === name)
+                || coc6Attributes.some(attr => attr.name === name)) {
+                $('#creator-roll-log').textContent = '请填写不重复的属性名和有效骰式，例如 3d6*5 或 2d6+6。';
+                return;
+            }
+            draft.custom.push({ name, dice, value: result.total });
+            draft.log.push(`${name}：${result.text}`);
+            rerender();
+        };
+        $('#creator-skill-add').onclick = () => {
+            const name = $('#creator-skill-name').value.trim();
+            const base = Math.max(0, Math.min(99, Math.trunc(Number($('#creator-skill-base').value) || 0)));
+            if (!safeCharacterName(name) || Object.hasOwn(coc6Skills, name) || Object.hasOwn(draft.extraSkills, name)) return;
+            draft.extraSkills[name] = base;
+            rerender();
+        };
+        container.querySelectorAll('[data-occ-toggle]').forEach(button => button.onclick = () => {
+            const name = button.dataset.occToggle;
+            if (draft.occSkills.includes(name)) {
+                draft.occSkills = draft.occSkills.filter(item => item !== name);
+                if (draft.alloc[name]) draft.alloc[name].occ = 0;
+            } else draft.occSkills.push(name);
+            draft.occupation = draft.occupation === '自定义' || draft.occSkills.join() === coc6Occupations[draft.occupation]?.join() ? draft.occupation : '自定义';
+            rerender();
+        });
+        container.oninput = event => {
+            const input = event.target;
+            const number = Math.max(0, Math.min(999, Math.trunc(Number(input.value) || 0)));
+            if (input.dataset.attr) draft.attrs[input.dataset.attr].value = number;
+            else if (input.dataset.custom) draft.custom[Number(input.dataset.custom)].value = number;
+            else if (input.dataset.alloc) (draft.alloc[input.dataset.skill] ??= {})[input.dataset.alloc] = number;
+            else return;
+            refresh();
+        };
+        $('#creator-reset').onclick = () => {
+            if (!targetWin.confirm('放弃当前这张卡并重新投掷？')) return;
+            creator.draft = newCreatorDraft();
+            creator.notice = '';
+            rerender();
+        };
+        $('#creator-save').onclick = async () => {
+            const error = $('#creator-error');
+            const d = creatorDerived(draft);
+            const spent = creatorSpent(draft);
+            const name = draft.name.trim();
+            let problem = '';
+            if (!safeCharacterName(name)) problem = '请填写调查员姓名。';
+            else if (state.characters.some(char => char.name === name)) problem = '本地已有同名调查员。';
+            else if (spent.occ > d.occPoints) problem = `职业点超出 ${spent.occ - d.occPoints} 点。`;
+            else if (spent.int > d.intPoints) problem = `兴趣点超出 ${spent.int - d.intPoints} 点。`;
+            error.textContent = problem;
+            error.hidden = !problem;
+            if (problem) return;
+            const attrs = Object.fromEntries(coc6Attributes.map(({ key, name: label }) => [label, draft.attrs[key].value * 5]));
+            Object.assign(attrs, { '理智': d.SAN, '幸运': d.luck, '灵感': d.idea, '知识': d.know });
+            for (const attr of draft.custom) attrs[attr.name] = attr.value;
+            const skills = {};
+            for (const skill of [...Object.keys(coc6Skills), ...Object.keys(draft.extraSkills)]) {
+                const total = Math.min(99, skillTotal(draft, skill));
+                if (total > skillBase(draft, skill) || draft.occSkills.includes(skill) || ['侦查', '聆听', '图书馆使用', '闪避', '心理学', '母语'].includes(skill)) {
+                    skills[skill] = total;
+                }
+            }
+            const char = {
+                id: 'char_' + (targetWin.crypto.randomUUID?.() ?? Date.now()), name, attrs, skills,
+                vitals: { HP: d.HP, '最大HP': d.HP, MP: d.MP, '最大MP': d.MP, '最大SAN': d.SANMax },
+                info: { '职业': draft.occupation, '伤害加值': d.db, '原始属性': Object.fromEntries(coc6Attributes.map(({ key }) => [key, draft.attrs[key].value])) }
+            };
+            state.characters = [...state.characters, char];
+            saveCharacters();
+            state.selectedCharIds = [char.id];
+            creator.draft = null;
+            creator.notice = '';
+            state.characterNotice = `「${name}」已保存到本地档案。`;
+            if ($('#creator-to-lore').checked) {
+                try {
+                    const { book } = await writeLore([char], { create: true });
+                    state.characterNotice += `已写入世界书「${book}」。`;
+                } catch (loreError) {
+                    state.characterNotice += loreError.message;
+                }
+            }
+            state.currentTab = 'chars';
+            renderTabContent(true);
+        };
+    }
+
+    // ===== 世界书 =====
+    const loreSettings = Object.assign({ book: '', auto: true, readAi: false }, readStoredJson('coc_dice_lorebook') ?? {});
+    const LORE_PREFIX = 'COC6调查员·';
+    const LORE_RULE = 'COC6调查员·数值回写规则';
+    const aiUpdatePrompt = `【COC6 数值回写】本回合里如果有角色的 HP、MP、SAN、幸运、属性或技能发生变化，在正文最后另起一行，用下面的格式写出变化后的最终数值（不是变化量）。只列出有变化的角色和字段；没有变化时不要输出这个块。
+
+<coc6_update>
+[{"name": "角色名", "HP": 9, "SAN": 52}]
+</coc6_update>
+
+可用字段：HP、最大HP、MP、最大MP、SAN、幸运，以及 "attrs": {"属性名": 数值}、"skills": {"技能名": 数值}。数值用整数，块内不要加注释或代码围栏。`;
+
+    function saveLoreSettings() {
+        storeValue('coc_dice_lorebook', JSON.stringify(loreSettings));
+    }
+
+    function stContext() {
+        try {
+            return targetWin.SillyTavern?.getContext?.() ?? null;
+        } catch {
+            return null;
+        }
+    }
+
+    function loreBooks() {
+        return stContext()?.getWorldInfoNames?.() ?? [];
+    }
+
+    function currentBook() {
+        const ctx = stContext();
+        const names = loreBooks();
+        if (names.includes(loreSettings.book)) return loreSettings.book;
+        const chatBook = ctx?.chatMetadata?.world_info;
+        if (chatBook && names.includes(chatBook)) return chatBook;
+        const charBook = ctx?.characters?.[ctx.characterId]?.data?.extensions?.world;
+        return charBook && names.includes(charBook) ? charBook : '';
+    }
+
+    function characterLoreText(char) {
+        const vitals = char.vitals ?? {};
+        const pair = (cur, max) => cur === undefined ? null : max === undefined ? String(cur) : `${cur}/${max}`;
+        const status = [
+            ['HP', pair(vitals.HP, vitals['最大HP'])], ['MP', pair(vitals.MP, vitals['最大MP'])],
+            ['SAN', pair(sanValue(char) ?? undefined, vitals['最大SAN'])], ['伤害加值', char.info?.['伤害加值']]
+        ].filter(([, value]) => value !== null && value !== undefined).map(([label, value]) => `${label} ${value}`).join(' · ');
+        const list = object => Object.entries(object ?? {}).map(([key, value]) => `${key} ${value}`).join(' · ');
+        return [
+            `【COC6 调查员】${char.name}${char.info?.['职业'] ? `（${char.info['职业']}）` : ''}`,
+            status && `状态：${status}`,
+            `属性：${list(char.attrs)}`,
+            `技能：${list(char.skills)}`,
+            '（检定规则：D100 ≤ 数值为成功，1–5 大成功，96–100 大失败，数值一半以内为困难成功。）'
+        ].filter(Boolean).join('\n');
+    }
+
+    function newLoreEntry(uid, keys, comment, constant) {
+        return {
+            uid, key: keys, keysecondary: [], comment, content: '', constant, vectorized: false, selective: true, selectiveLogic: 0,
+            addMemo: true, order: 100, position: 0, disable: false, ignoreBudget: false, excludeRecursion: false, preventRecursion: false,
+            matchPersonaDescription: false, matchCharacterDescription: false, matchCharacterPersonality: false, matchCharacterDepthPrompt: false,
+            matchScenario: false, matchCreatorNotes: false, delayUntilRecursion: 0, probability: 100, useProbability: true, depth: 4,
+            outletName: '', group: '', groupOverride: false, groupWeight: 100, scanDepth: null, caseSensitive: null, matchWholeWords: null,
+            useGroupScoring: null, automationId: '', role: 0, sticky: null, cooldown: null, delay: null, triggers: [], displayIndex: uid
+        };
+    }
+
+    async function editLorebook(edit) {
+        const ctx = stContext();
+        if (typeof ctx?.loadWorldInfo !== 'function' || typeof ctx.saveWorldInfo !== 'function') throw new Error('当前环境不能读写世界书。');
+        const book = currentBook();
+        if (!book) throw new Error('请先在「设置 → 世界书同步」里选择世界书。');
+        const loaded = await ctx.loadWorldInfo(book);
+        if (!loaded?.entries) throw new Error(`读取世界书「${book}」失败。`);
+        const data = structuredClone(loaded);
+        const find = comment => Object.values(data.entries).find(entry => entry?.comment === comment);
+        const add = (keys, comment, constant) => {
+            const uid = Math.max(-1, ...Object.keys(data.entries).map(Number).filter(Number.isInteger)) + 1;
+            return (data.entries[uid] = newLoreEntry(uid, keys, comment, constant));
+        };
+        const changed = edit({ find, add });
+        if (changed) {
+            await ctx.saveWorldInfo(book, data, true);
+            ctx.reloadWorldInfoEditor?.(book, false);
+        }
+        return { book, changed };
+    }
+
+    function writeLore(chars, { create }) {
+        return editLorebook(({ find, add }) => {
+            let changed = 0;
+            for (const char of chars) {
+                const comment = LORE_PREFIX + char.name;
+                const entry = find(comment) ?? (create ? add([char.name], comment, true) : null);
+                const content = entry && characterLoreText(char);
+                if (entry && entry.content !== content) {
+                    entry.content = content;
+                    changed++;
+                }
+            }
+            return changed;
+        });
+    }
+
+    function writeLoreRule() {
+        return editLorebook(({ find, add }) => {
+            const entry = find(LORE_RULE) ?? add([], LORE_RULE, true);
+            if (entry.content === aiUpdatePrompt) return 0;
+            entry.content = aiUpdatePrompt;
+            return 1;
+        });
+    }
+
+    let loreJob = 0;
+    function scheduleLoreSync() {
+        if (!loreSettings.auto || !currentBook()) return;
+        targetWin.clearTimeout(loreJob);
+        loreJob = targetWin.setTimeout(() => {
+            writeLore(effectiveCharacters(), { create: false }).catch(error => console.warn('调查员骰盅：同步世界书失败。', error));
+        }, 900);
+    }
+
+    // AI 回复里的 <coc6_update> 块：写回本地角色（MVU 角色由 MVU 自己处理）。
+    const seenUpdates = new Set(readStoredJson('coc_dice_ai_updates') ?? []);
+    let aiUpdateJob = 0;
+    function scheduleAiUpdates() {
+        if (!loreSettings.readAi) return;
+        targetWin.clearTimeout(aiUpdateJob);
+        aiUpdateJob = targetWin.setTimeout(applyAiUpdates, 300);
+    }
+
+    function applyAiUpdates() {
+        const id = typeof getLastMessageId === 'function' ? getLastMessageId() : -1;
+        const row = id >= 0 ? getChatMessages(id)[0] : null;
+        if (!row || row.role !== 'assistant') return;
+        const blocks = [...String(row.message).matchAll(/<coc6_update\s*>([\s\S]*?)<\/coc6_update\s*>/gi)];
+        if (!blocks.length) return;
+        const key = `${getAiChatId() ?? ''}:${id}:${row.swipe_id ?? 0}:${blocks.map(block => block[1]).join('').length}`;
+        if (seenUpdates.has(key)) return;
+        seenUpdates.add(key);
+        storeValue('coc_dice_ai_updates', JSON.stringify([...seenUpdates].slice(-60)));
+        const changes = [];
+        const local = structuredClone(state.characters);
+        for (const [, body] of blocks) {
+            let list;
+            try {
+                list = JSON.parse(body.trim().replace(/^\x60{3}(?:json)?\s*|\x60{3}$/gi, ''));
+            } catch {
+                continue;
+            }
+            for (const update of Array.isArray(list) ? list : [list]) {
+                const char = local.find(entry => entry.name === update?.name);
+                if (!char) continue;
+                const touched = [];
+                const int = value => Number.isInteger(value) && value >= 0 && value <= 999;
+                char.vitals ??= {};
+                for (const field of ['HP', '最大HP', 'MP', '最大MP']) {
+                    if (int(update[field])) { char.vitals[field] = update[field]; touched.push(`${field} ${update[field]}`); }
+                }
+                if (int(update.SAN)) { char.attrs[Object.hasOwn(char.attrs, 'SAN') ? 'SAN' : '理智'] = Math.min(99, update.SAN); touched.push(`SAN ${update.SAN}`); }
+                if (int(update['幸运'])) { char.attrs['幸运'] = Math.min(99, update['幸运']); touched.push(`幸运 ${update['幸运']}`); }
+                for (const type of ['attrs', 'skills']) {
+                    for (const [name, value] of Object.entries(update[type] ?? {})) {
+                        if (int(value) && safeCharacterName(name)) { char[type][name] = value; touched.push(`${name} ${value}`); }
+                    }
+                }
+                if (touched.length) changes.push(`${char.name}：${touched.join('、')}`);
+            }
+        }
+        if (!changes.length) return;
+        state.characters = local;
+        saveCharacters();
+        const status = shadow.getElementById('panel-sync-status');
+        status.textContent = '已读取 AI 回复的数值 · ' + changes.join('；');
+        status.hidden = false;
+        if (!panelEl.classList.contains('hidden') && !state.editingChar && state.currentTab !== 'create') renderTabContent();
+    }
+
+    function renderLoreSettings(section) {
+        const books = loreBooks();
+        const book = currentBook();
+        const available = Boolean(stContext()?.loadWorldInfo);
+        section.innerHTML = `
+            <h3 class="section-label">世界书同步</h3>
+            ${available ? `<label class="form-group"><span class="form-label">写入的世界书</span>
+                <select class="form-input" id="lore-book"><option value="">（未选择）</option>
+                ${books.map(name => `<option ${name === book ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select></label>
+            <div class="btn-action-row">
+                <button type="button" class="btn-secondary" id="lore-create">新建并绑定到当前聊天</button>
+                <button type="button" class="btn-secondary" id="lore-write-all">写入全部角色</button>
+                <button type="button" class="btn-secondary" id="lore-write-rule">写入 AI 回写规则</button>
+            </div>
+            <label class="hint"><input type="checkbox" id="lore-auto" ${loreSettings.auto ? 'checked' : ''}> 数值变化后自动更新已写入的角色条目</label>
+            <label class="hint"><input type="checkbox" id="lore-ai" ${loreSettings.readAi ? 'checked' : ''}> 读取 AI 回复里的 &lt;coc6_update&gt; 数值块，写回本地角色</label>
+            <p class="hint">每名角色一个常驻条目，标题为「${LORE_PREFIX}角色名」。工具里扣 HP、SAN 或改档案后会自动改写条目；AI 按回写规则输出数值块后，工具也会同步。</p>`
+            : '<p class="hint">当前环境读不到酒馆的世界书接口。</p>'}
+            <p class="hint" id="lore-status" aria-live="polite"></p>
+        `;
+        if (!available) return;
+        const status = section.querySelector('#lore-status');
+        const run = async (button, task) => {
+            button.disabled = true;
+            try {
+                status.textContent = await task();
+            } catch (error) {
+                status.textContent = error.message || '世界书写入失败。';
+            } finally {
+                button.disabled = false;
+            }
+        };
+        section.querySelector('#lore-book').onchange = event => {
+            loreSettings.book = event.target.value;
+            saveLoreSettings();
+            renderLoreSettings(section);
+        };
+        section.querySelector('#lore-auto').onchange = event => { loreSettings.auto = event.target.checked; saveLoreSettings(); };
+        section.querySelector('#lore-ai').onchange = event => { loreSettings.readAi = event.target.checked; saveLoreSettings(); };
+        section.querySelector('#lore-write-all').onclick = event => run(event.currentTarget, async () => {
+            const { book: target, changed } = await writeLore(effectiveCharacters(), { create: true });
+            return `已更新世界书「${target}」中的 ${changed} 个角色条目。`;
+        });
+        section.querySelector('#lore-write-rule').onclick = event => run(event.currentTarget, async () => {
+            const { book: target } = await writeLoreRule();
+            if (!loreSettings.readAi) {
+                loreSettings.readAi = true;
+                saveLoreSettings();
+                section.querySelector('#lore-ai').checked = true;
+            }
+            return `已在「${target}」写入回写规则，并开启读取 AI 数值块。`;
+        });
+        section.querySelector('#lore-create').onclick = event => run(event.currentTarget, async () => {
+            const ctx = stContext();
+            const name = 'COC6调查员 ' + (ctx.getCurrentChatId?.() ?? new Date().toLocaleDateString('sv-SE')).slice(0, 60);
+            if (!loreBooks().includes(name)) {
+                await ctx.saveWorldInfo(name, { entries: {} }, true);
+                await ctx.updateWorldInfoList?.();
+            }
+            if (ctx.chatMetadata) {
+                ctx.chatMetadata.world_info = name;
+                await ctx.saveMetadata?.();
+            }
+            loreSettings.book = name;
+            saveLoreSettings();
+            renderLoreSettings(section);
+            return `已新建世界书「${name}」并绑定到当前聊天。`;
+        });
+    }
+
+
     function saveCharacters() {
         storeValue('coc_dice_characters', JSON.stringify(state.characters));
     }
@@ -836,7 +1389,7 @@ button.edition-card {
 
 /* 档案 */
 :host([data-design="archive"]), .edition-card[data-style="archive"] {
-    --art: radial-gradient(circle at 63% 50%, transparent 0 17px, #b4473c88 18px 19.5px, transparent 20.5px 23px, #b4473c55 24px 25px, transparent 26px),
+    --art: radial-gradient(circle at 50% 50%, transparent 0 17px, #b4473c88 18px 19.5px, transparent 20.5px 23px, #b4473c55 24px 25px, transparent 26px),
         repeating-linear-gradient(0deg, #ffffff07 0 1px, transparent 1px 6px), linear-gradient(110deg, #2a211b, #46352a);
 }
 :host([data-design="archive"]) { --glyph: "§"; --card-radius: 3px 10px 10px 10px; --tab-radius: 8px 8px 2px 2px;
@@ -1211,6 +1764,31 @@ button.edition-card {
     --tool-border: 1px solid #f3e6c855; --tabs-bg: #1e2231; --tab-radius: 4px; --tab-on-bg: #3a2f38; --tab-on-ink: #ffd8cf; --tab-on-border: transparent; --tab-on-shadow: inset 0 -2px #e0574a;
     --card-radius: 6px; --btn-radius: 99px; --btn-bg: #e0574a; --btn-ink: #fff6ee; --glyph: "◉"; --glyph-ink: #e0574a; --result-edge: 3px solid #e0574a; }
 
+/* 车卡与 HP */
+.creator-attrs { display: grid; gap: 5px; }
+.creator-attr { display: grid; grid-template-columns: 4.4em 4.2em minmax(3.4em, 1fr) 4.8em 33px; align-items: center; gap: 6px; }
+.creator-attr-name small { display: block; font-size: 10px; color: var(--text-muted); }
+.creator-dice, .creator-x5 { font-size: 11px; color: var(--text-muted); }
+.creator-attr .form-input { min-height: 30px; padding: 2px 5px; text-align: center; }
+.creator-derived { display: flex; flex-wrap: wrap; gap: 6px; }
+.creator-chip { display: grid; min-width: 4.2em; padding: 4px 9px; border: 1px solid var(--line); border-radius: var(--chip-radius); background: var(--bg-main); text-align: center; }
+.creator-chip small { color: var(--text-muted); font-size: 10.5px; }
+.creator-chip b { color: var(--accent); }
+.creator-points { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; }
+.creator-points b { color: var(--accent); }
+.panel-body .over { color: var(--danger); }
+.creator-skills { display: grid; gap: 3px; }
+.creator-skill { display: grid; grid-template-columns: 22px minmax(0, 1fr) 2.6em 3.6em 3.6em 2.4em; align-items: center; gap: 5px; }
+.creator-skill.head { color: var(--text-muted); font-size: 11px; }
+.creator-skill .form-input { min-height: 28px; padding: 2px 4px; text-align: center; }
+.creator-skill.occ > span:nth-child(2) { font-weight: 700; }
+.creator-star { padding: 0; border: 0; background: none; color: var(--accent); font-size: 15px; }
+.char-actions { flex-wrap: wrap; justify-content: flex-end; }
+.hp-line { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; }
+.hp-line .btn-icon { min-width: 24px; min-height: 22px; padding: 0; }
+.hp-bar { width: 64px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--danger) var(--hp), var(--bg-hover) var(--hp)); }
+:host .panel .creator-btn { font-size: 17px; }
+
 /* 所有主题：紧凑题头，标题单行；导航文字不换行。 */
 :host .panel .panel-header { min-height: 0; padding: 7px 10px 7px 12px; align-items: center; }
 :host .panel .panel-title { align-self: center; gap: 8px; }
@@ -1275,6 +1853,7 @@ button.edition-card {
                 <div class="title-name">调查员骰盅</div>
             </div>
             <div class="panel-tools">
+                <button type="button" class="close-btn creator-btn" id="btn-open-creator" title="投掷新调查员（COC6 车卡）" aria-label="投掷新调查员">↻</button>
                 <button type="button" class="panel-sync-btn" id="btn-sync-roles" title="读取最新楼层的角色变量">同步角色</button>
                 <button type="button" class="close-btn" id="btn-close-panel" title="收起面板" aria-label="收起面板">×</button>
             </div>
@@ -1403,6 +1982,13 @@ button.edition-card {
     enableDrag(panelEl, shadow.getElementById('drag-header'));
     shadow.getElementById('btn-close-panel').onclick = () => setPanelOpen(false);
     shadow.getElementById('btn-sync-roles').onclick = () => syncRolePanel();
+    shadow.getElementById('btn-open-creator').onclick = () => {
+        state.currentTab = 'create';
+        state.editingChar = null;
+        state.importingCharacters = false;
+        if (panelEl.classList.contains('hidden')) setPanelOpen(true);
+        renderTabContent(true);
+    };
     const sizeObserver = new targetWin.ResizeObserver(() => {
         if (!panelEl.classList.contains('dragging')) placeWidgets();
     });
@@ -1432,6 +2018,7 @@ button.edition-card {
     function storeValue(key, value) {
         try {
             localStorage.setItem(key, value);
+            if (key === 'coc_dice_characters') scheduleLoreSync();
             return true;
         } catch (error) {
             console.warn('调查员骰盅：无法保存本地数据。', error);
@@ -1541,7 +2128,8 @@ button.edition-card {
             san: renderSanTab,
             mvu: renderMvuTab,
             chars: renderCharsTab,
-            settings: renderSettingsTab
+            settings: renderSettingsTab,
+            create: renderCreatorTab
         };
         render[state.currentTab](content);
         if (resetScroll) content.scrollTop = 0;
@@ -2057,9 +2645,14 @@ button.edition-card {
             <div>${characters.map(char => `<div class="char-list-item">
                 <div>
                     <div class="char-item-name">${escapeHtml(char.name)}</div>
-                    <div class="char-item-info">${char.mvu ? 'MVU' : '本地'} · SAN ${sanValue(char) ?? '—'} · DEX ${numericStat(char.attrs['敏捷'] ?? char.attrs.DEX) ?? '—'}</div>
+                    <div class="char-item-info">${char.mvu ? 'MVU' : '本地'} · SAN ${sanValue(char) ?? '—'}${char.vitals?.['最大SAN'] !== undefined ? '/' + char.vitals['最大SAN'] : ''} · DEX ${numericStat(char.attrs['敏捷'] ?? char.attrs.DEX) ?? '—'}${char.info?.['职业'] ? ' · ' + escapeHtml(char.info['职业']) : ''}</div>
+                    ${numericStat(char.vitals?.HP) !== null ? `<div class="hp-line"><span class="hp-bar" style="--hp:${Math.max(0, Math.min(100, char.vitals.HP / (char.vitals['最大HP'] || char.vitals.HP || 1) * 100))}%"></span>
+                        <button type="button" class="btn-icon" data-hp="${escapeHtml(char.id)}" data-delta="-1" aria-label="${escapeHtml(char.name)} HP 减 1">−</button>
+                        <span class="number">HP ${char.vitals.HP}${char.vitals['最大HP'] !== undefined ? '/' + char.vitals['最大HP'] : ''}</span>
+                        <button type="button" class="btn-icon" data-hp="${escapeHtml(char.id)}" data-delta="1" aria-label="${escapeHtml(char.name)} HP 加 1">+</button></div>` : ''}
                 </div>
                 <div class="char-actions">
+                    <button type="button" class="btn-secondary" data-lore="${escapeHtml(char.id)}" title="写入或更新世界书条目">世界书</button>
                     <button type="button" class="btn-secondary" data-edit="${escapeHtml(char.id)}">编辑</button>
                     ${!char.mvu && snapshot ? `<button type="button" class="btn-secondary" data-promote="${escapeHtml(char.id)}">写入 MVU</button>` : ''}
                     ${!char.mvu ? `<button type="button" class="btn-icon del" data-delete="${escapeHtml(char.id)}" aria-label="删除 ${escapeHtml(char.name)}" ${state.characters.length === 1 ? 'disabled' : ''}>×</button>` : ''}
@@ -2090,6 +2683,42 @@ button.edition-card {
                     state.editingChar.before = mvuProfileSignature(snapshot, char.name);
                 }
                 renderTabContent(true);
+            };
+        });
+        container.querySelectorAll('[data-lore]').forEach(button => {
+            button.onclick = async () => {
+                const char = characters.find(item => item.id === button.dataset.lore);
+                button.disabled = true;
+                try {
+                    const { book } = await writeLore([char], { create: true });
+                    state.characterNotice = `「${char.name}」已写入世界书「${book}」。`;
+                } catch (error) {
+                    state.characterNotice = error.message || '写入世界书失败。';
+                }
+                if (state.currentTab === 'chars') renderTabContent();
+            };
+        });
+        container.querySelectorAll('[data-hp]').forEach(button => {
+            button.onclick = async () => {
+                const char = characters.find(item => item.id === button.dataset.hp);
+                const delta = Number(button.dataset.delta);
+                const before = numericStat(char.vitals?.HP);
+                button.disabled = true;
+                try {
+                    if (char.mvu) {
+                        await writeMvuField(snapshot.floor, char.name, mvuFields.find(item => item.key === 'HP'), before, delta);
+                    } else {
+                        const local = state.characters.find(item => item.id === char.id);
+                        const max = numericStat(local.vitals['最大HP']) ?? 999;
+                        local.vitals.HP = Math.max(0, Math.min(max, before + delta));
+                        saveCharacters();
+                    }
+                    state.characterNotice = '';
+                } catch (error) {
+                    state.characterNotice = error.message || 'HP 修改失败。';
+                    refreshMvu(false);
+                }
+                if (state.currentTab === 'chars') renderTabContent();
             };
         });
         container.querySelectorAll('[data-promote]').forEach(button => {
@@ -2140,6 +2769,13 @@ button.edition-card {
                     <input class="form-input" name="characterName" value="${escapeHtml(char.name)}" maxlength="80" ${char.mvu ? 'readonly' : ''} required></label>
                 <h3 class="section-label">主要属性</h3>
                 <div class="form-grid">${stats(char.attrs, 'attrs')}</div>
+                <div class="custom-roll-box">
+                    <input class="form-input" name="attrName" aria-label="新属性名称" placeholder="新属性名称">
+                    <button type="button" class="btn-secondary" id="btn-add-custom-attr">添加属性</button>
+                </div>
+                <h3 class="section-label">生命与魔力</h3>
+                <div class="form-grid">${['HP', '最大HP', 'MP', '最大MP', '最大SAN'].map(name => `<label class="form-group"><span class="form-label">${name}</span>
+                    <input type="number" class="form-input" data-stat-type="vitals" data-stat-name="${name}" min="0" max="999" value="${numericStat(char.vitals?.[name]) ?? ''}" placeholder="—"></label>`).join('')}</div>
                 <h3 class="section-label">技能数值</h3>
                 <div class="form-grid">${stats(char.skills, 'skills')}</div>
                 <div class="custom-roll-box">
@@ -2154,6 +2790,12 @@ button.edition-card {
         form.oninput = event => {
             const input = event.target;
             if (input.name === 'characterName') char.name = input.value;
+            if (input.dataset.statType === 'vitals') {
+                char.vitals ??= {};
+                if (input.value === '') delete char.vitals[input.dataset.statName];
+                else if (input.validity.valid) char.vitals[input.dataset.statName] = input.valueAsNumber;
+                return;
+            }
             if (input.dataset.statType && input.validity.valid) {
                 char[input.dataset.statType][input.dataset.statName] = input.valueAsNumber;
             }
@@ -2173,6 +2815,12 @@ button.edition-card {
             const name = newSkill.value.trim();
             if (!name || Object.hasOwn(char.skills, name) || !form.reportValidity()) return;
             Object.defineProperty(char.skills, name, { value: 25, enumerable: true, configurable: true, writable: true });
+            renderEditCharForm(container, char);
+        };
+        container.querySelector('#btn-add-custom-attr').onclick = () => {
+            const name = form.elements.attrName.value.trim();
+            if (!safeCharacterName(name) || Object.hasOwn(char.attrs, name) || !form.reportValidity()) return;
+            Object.defineProperty(char.attrs, name, { value: 50, enumerable: true, configurable: true, writable: true });
             renderEditCharForm(container, char);
         };
         container.querySelectorAll('[data-skill-remove]').forEach(button => {
@@ -2203,9 +2851,9 @@ button.edition-card {
                         throw new Error('已有同名档案，请返回并编辑原角色。');
                     }
                     const index = state.characters.findIndex(entry => entry.id === char.id);
-                    const { id, name, attrs, skills } = char;
+                    const { id, name, attrs, skills, vitals, info } = char;
                     const updated = [...state.characters];
-                    const profile = { id, name, attrs, skills };
+                    const profile = { id, name, attrs, skills, ...(vitals ? { vitals } : {}), ...(info ? { info } : {}) };
                     if (index < 0) updated.push(profile);
                     else updated[index] = profile;
                     if (!storeValue('coc_dice_characters', JSON.stringify(updated))) throw new Error('本地存储写入失败。');
@@ -2243,6 +2891,7 @@ button.edition-card {
                     <button type="button" class="btn-secondary" id="btn-reset-position">重置位置</button>
                 </div>
             </section>
+            <section class="section-card" id="lore-settings"></section>
             <section class="section-card">
                 <h3 class="section-label">本地角色备份</h3>
                 <div class="btn-action-row">
@@ -2265,6 +2914,7 @@ button.edition-card {
                 container.scrollTop = scrollTop;
             };
         });
+        renderLoreSettings(container.querySelector('#lore-settings'));
         const ballSize = container.querySelector('#ball-size');
         ballSize.oninput = () => {
             state.ballSize = Number(ballSize.value);
@@ -2328,7 +2978,8 @@ button.edition-card {
   {
     "name": "伊芙琳·格雷",
     "attrs": {"力量": 45, "敏捷": 65, "体质": 50, "理智": 60, "幸运": 55},
-    "skills": {"侦查": 70, "聆听": 55, "闪避": 32}
+    "skills": {"侦查": 70, "聆听": 55, "闪避": 32},
+    "HP": 11, "最大HP": 11, "MP": 13, "最大MP": 13
   }
 ]
 </coc6_characters>`;
@@ -2367,7 +3018,8 @@ button.edition-card {
                 const attrs = aiCharacterStats(entry.attrs, '属性', name);
                 const skills = aiCharacterStats(entry.skills, '技能', name);
                 if (!Object.keys(attrs).length && !Object.keys(skills).length) throw new Error(`请至少为「${name}」填一项属性或技能。`);
-                characters.push({ name, attrs, skills });
+                const vitals = Object.fromEntries(['HP', '最大HP', 'MP', '最大MP'].filter(key => Number.isInteger(entry[key]) && entry[key] >= 0).map(key => [key, entry[key]]));
+                characters.push({ name, attrs, skills, ...(Object.keys(vitals).length ? { vitals } : {}) });
                 seen.add(name);
             }
         }
@@ -2629,8 +3281,9 @@ button.edition-card {
         if (changed && status && !status.hidden) status.textContent = formatMvuSyncStatus(snapshot);
         if (changed && redraw && !panelEl.classList.contains('hidden')) {
             const busyEditing = state.currentTab === 'chars' && (state.editingChar || state.importingCharacters);
-            if (!busyEditing && state.currentTab !== 'settings') renderTabContent();
+            if (!busyEditing && state.currentTab !== 'settings' && state.currentTab !== 'create') renderTabContent();
         }
+        if (changed && snapshot) scheduleLoreSync();
         return snapshot;
     }
 
@@ -2650,7 +3303,9 @@ button.edition-card {
         const attrs = Object.fromEntries(numbers(role.属性).map(([key, value]) => [Object.hasOwn(attributesFromMvu, key) ? attributesFromMvu[key] : key, value]));
         if (numericStat(role.SAN) !== null) attrs['理智'] = numericStat(role.SAN);
         if (numericStat(role.Luck) !== null) attrs['幸运'] = numericStat(role.Luck);
-        return { id: 'mvu:' + name, name, attrs, skills: Object.fromEntries(numbers(role.技能)), mvu: true };
+        const vitals = Object.fromEntries([['HP', 'HP'], ['最大HP', '_最大HP'], ['MP', 'MP'], ['最大MP', '_最大MP']]
+            .filter(([, key]) => numericStat(role[key]) !== null).map(([label, key]) => [label, numericStat(role[key])]));
+        return { id: 'mvu:' + name, name, attrs, skills: Object.fromEntries(numbers(role.技能)), vitals, mvu: true };
     }
 
     function safeCharacterName(name) {
@@ -2694,6 +3349,9 @@ button.edition-card {
             const attrs = { ...previous.属性 };
             const skills = mergeSkills ? { ...previous.技能, ...char.skills } : { ...char.skills };
             const role = { ...previous, 属性: attrs, 技能: skills };
+            for (const [label, key] of [['HP', 'HP'], ['最大HP', '_最大HP'], ['MP', 'MP'], ['最大MP', '_最大MP']]) {
+                if (Object.hasOwn(previous, key) && Number.isInteger(char.vitals?.[label])) role[key] = char.vitals[label];
+            }
             for (const [key, value] of Object.entries(char.attrs)) {
                 if (key === '理智' || key === 'SAN') {
                     role.SAN = Math.max(0, Math.min(99, value));
@@ -2780,6 +3438,9 @@ button.edition-card {
             for (const key of ['MESSAGE_SWIPED', 'MESSAGE_UPDATED', 'MESSAGE_RECEIVED', 'MESSAGE_SENT', 'MESSAGE_DELETED',
                 'MESSAGE_SWIPE_DELETED', 'GENERATION_ENDED']) {
                 listen(tavern_events[key]);
+            }
+            for (const key of ['MESSAGE_RECEIVED', 'GENERATION_ENDED', 'MESSAGE_SWIPED', 'MESSAGE_UPDATED']) {
+                listen(tavern_events[key], scheduleAiUpdates);
             }
         }
         const whenReady = async () => {
