@@ -289,8 +289,8 @@
     const coc6Attributes = [
         { key: 'STR', name: '力量', dice: '3d6' }, { key: 'CON', name: '体质', dice: '3d6' },
         { key: 'POW', name: '意志', dice: '3d6' }, { key: 'DEX', name: '敏捷', dice: '3d6' },
-        { key: 'APP', name: '外貌', dice: '3d6' }, { key: 'SIZ', name: '体型', dice: '2d6+6' },
-        { key: 'INT', name: '智力', dice: '2d6+6' }, { key: 'EDU', name: '教育', dice: '3d6+3' }
+        { key: 'APP', name: '外貌', dice: '3d6' }, { key: 'SIZ', name: '体型', dice: '3d6' },
+        { key: 'INT', name: '智力', dice: '3d6' }, { key: 'EDU', name: '教育', dice: '3d6+3' }
     ];
     const coc6Skills = {
         '会计': 10, '人类学': 1, '考古学': 1, '艺术': 5, '天文学': 1, '议价': 5, '生物学': 1, '化学': 1,
@@ -331,7 +331,7 @@
 
     function newCreatorDraft() {
         const attrs = Object.fromEntries(coc6Attributes.map(({ key, dice }) => [key, { dice, value: rollFormula(dice).total }]));
-        return { name: '', occupation: '私家侦探', occSkills: [...coc6Occupations['私家侦探']], attrs, custom: [], extraSkills: {}, alloc: {}, log: [] };
+        return { name: '', occupation: '', attrs, custom: [], extraSkills: {}, alloc: {}, log: [] };
     }
 
     function creatorDerived(draft) {
@@ -366,7 +366,8 @@
     function renderCreatorTab(container) {
         const draft = creator.draft ??= newCreatorDraft();
         const names = [...Object.keys(coc6Skills), ...Object.keys(draft.extraSkills)];
-        const visible = names.filter(name => creator.filter === 'all' || draft.occSkills.includes(name)
+        const common = ['侦查', '聆听', '图书馆使用', '闪避', '心理学', '说服', '话术', '急救', '潜行', '躲藏', '母语', '克苏鲁神话'];
+        const visible = names.filter(name => creator.filter === 'all' || common.includes(name)
             || (draft.alloc[name]?.occ || draft.alloc[name]?.int) || Object.hasOwn(draft.extraSkills, name));
         container.innerHTML = `
             <div class="split">
@@ -376,9 +377,7 @@
             <section class="section-card">
                 <div class="field-grid">
                     <label class="form-group"><span class="form-label">姓名</span><input class="form-input" id="creator-name" maxlength="80" value="${escapeHtml(draft.name)}" placeholder="调查员姓名"></label>
-                    <label class="form-group"><span class="form-label">职业</span><select class="form-input" id="creator-occupation">
-                        ${Object.keys(coc6Occupations).map(name => `<option ${name === draft.occupation ? 'selected' : ''}>${name}</option>`).join('')}
-                    </select></label>
+                    <label class="form-group"><span class="form-label">职业</span><input class="form-input" id="creator-occupation" maxlength="40" value="${escapeHtml(draft.occupation)}" placeholder="职业名"></label>
                 </div>
             </section>
             <section class="section-card">
@@ -400,9 +399,9 @@
                     </div>`).join('')}
                 </div>
                 <div class="custom-roll-box">
-                    <input class="form-input" id="creator-attr-name" placeholder="新属性名，如 信仰">
+                    <input class="form-input" id="creator-attr-name" placeholder="新属性名">
                     <input class="form-input number" id="creator-attr-dice" placeholder="3d6*5" style="max-width:7em">
-                    <button type="button" class="btn-secondary" id="creator-attr-add">添加属性</button>
+                    <button type="button" class="btn-secondary nowrap" id="creator-attr-add">添加属性</button>
                 </div>
                 <p class="hint" id="creator-roll-log">${escapeHtml(draft.log.at(-1) ?? '点 🎲 可以单独重投某项属性，也可以直接改数值。')}</p>
             </section>
@@ -413,30 +412,27 @@
             <section class="section-card">
                 <div class="section-label"><span>技能点分配</span>
                     <select class="form-input" id="creator-filter" style="width:auto;min-height:29px;padding:2px 6px">
-                        <option value="mine" ${creator.filter === 'mine' ? 'selected' : ''}>职业与已分配</option>
+                        <option value="mine" ${creator.filter === 'mine' ? 'selected' : ''}>常用与已分配</option>
                         <option value="all" ${creator.filter === 'all' ? 'selected' : ''}>全部技能</option>
                     </select></div>
                 <div class="creator-points" id="creator-points"></div>
-                <p class="hint">★ 为职业技能，只有职业技能能用职业点；兴趣点可以加到任何技能。</p>
                 <div class="creator-skills">
-                    <div class="creator-skill head"><span></span><span>技能</span><span>基础</span><span>职业</span><span>兴趣</span><span>合计</span></div>
+                    <div class="creator-skill head"><span>技能</span><span>基础</span><span>职业</span><span>兴趣</span><span>合计</span></div>
                     ${visible.map(name => {
-                        const occ = draft.occSkills.includes(name);
                         const alloc = draft.alloc[name] ?? {};
-                        return `<div class="creator-skill ${occ ? 'occ' : ''}">
-                            <button type="button" class="creator-star" data-occ-toggle="${escapeHtml(name)}" aria-pressed="${occ}" title="设为职业技能">${occ ? '★' : '☆'}</button>
+                        return `<div class="creator-skill">
                             <span>${escapeHtml(name)}</span>
                             <span class="number" data-base="${escapeHtml(name)}">${skillBase(draft, name)}</span>
-                            <input class="form-input number" type="number" min="0" max="99" data-alloc="occ" data-skill="${escapeHtml(name)}" value="${alloc.occ || ''}" ${occ ? '' : 'disabled'} aria-label="${escapeHtml(name)} 职业点">
+                            <input class="form-input number" type="number" min="0" max="99" data-alloc="occ" data-skill="${escapeHtml(name)}" value="${alloc.occ || ''}" aria-label="${escapeHtml(name)} 职业点">
                             <input class="form-input number" type="number" min="0" max="99" data-alloc="int" data-skill="${escapeHtml(name)}" value="${alloc.int || ''}" aria-label="${escapeHtml(name)} 兴趣点">
                             <strong class="number val" data-total="${escapeHtml(name)}">${skillTotal(draft, name)}</strong>
                         </div>`;
                     }).join('')}
                 </div>
                 <div class="custom-roll-box">
-                    <input class="form-input" id="creator-skill-name" placeholder="新技能名，如 外语（拉丁语）">
+                    <input class="form-input" id="creator-skill-name" placeholder="新技能名">
                     <input class="form-input number" type="number" id="creator-skill-base" min="0" max="99" placeholder="基础" style="max-width:5em">
-                    <button type="button" class="btn-secondary" id="creator-skill-add">添加技能</button>
+                    <button type="button" class="btn-secondary nowrap" id="creator-skill-add">添加技能</button>
                 </div>
             </section>
             <section class="section-card">
@@ -469,12 +465,7 @@
         const rerender = () => { const top = container.scrollTop; renderCreatorTab(container); container.scrollTop = top; };
         $('#creator-close').onclick = () => { state.currentTab = 'chars'; renderTabContent(true); };
         $('#creator-name').oninput = event => { draft.name = event.target.value; };
-        $('#creator-occupation').onchange = event => {
-            draft.occupation = event.target.value;
-            if (draft.occupation !== '自定义') draft.occSkills = [...coc6Occupations[draft.occupation]];
-            for (const [name, alloc] of Object.entries(draft.alloc)) if (!draft.occSkills.includes(name)) alloc.occ = 0;
-            rerender();
-        };
+        $('#creator-occupation').oninput = event => { draft.occupation = event.target.value; };
         $('#creator-filter').onchange = event => { creator.filter = event.target.value; rerender(); };
         $('#creator-reroll-all').onclick = () => {
             for (const { key, name, dice } of coc6Attributes) draft.attrs[key].value = rollFormula(dice).total;
@@ -519,15 +510,6 @@
             draft.extraSkills[name] = base;
             rerender();
         };
-        container.querySelectorAll('[data-occ-toggle]').forEach(button => button.onclick = () => {
-            const name = button.dataset.occToggle;
-            if (draft.occSkills.includes(name)) {
-                draft.occSkills = draft.occSkills.filter(item => item !== name);
-                if (draft.alloc[name]) draft.alloc[name].occ = 0;
-            } else draft.occSkills.push(name);
-            draft.occupation = draft.occupation === '自定义' || draft.occSkills.join() === coc6Occupations[draft.occupation]?.join() ? draft.occupation : '自定义';
-            rerender();
-        });
         container.oninput = event => {
             const input = event.target;
             const number = Math.max(0, Math.min(999, Math.trunc(Number(input.value) || 0)));
@@ -562,14 +544,14 @@
             const skills = {};
             for (const skill of [...Object.keys(coc6Skills), ...Object.keys(draft.extraSkills)]) {
                 const total = Math.min(99, skillTotal(draft, skill));
-                if (total > skillBase(draft, skill) || draft.occSkills.includes(skill) || ['侦查', '聆听', '图书馆使用', '闪避', '心理学', '母语'].includes(skill)) {
+                if (total > skillBase(draft, skill) || ['侦查', '聆听', '图书馆使用', '闪避', '心理学', '母语'].includes(skill)) {
                     skills[skill] = total;
                 }
             }
             const char = {
                 id: 'char_' + (targetWin.crypto.randomUUID?.() ?? Date.now()), name, attrs, skills,
                 vitals: { HP: d.HP, '最大HP': d.HP, MP: d.MP, '最大MP': d.MP, '最大SAN': d.SANMax },
-                info: { '职业': draft.occupation, '伤害加值': d.db, '原始属性': Object.fromEntries(coc6Attributes.map(({ key }) => [key, draft.attrs[key].value])) }
+                info: { ...(draft.occupation.trim() ? { '职业': draft.occupation.trim() } : {}), '伤害加值': d.db, '原始属性': Object.fromEntries(coc6Attributes.map(({ key }) => [key, draft.attrs[key].value])) }
             };
             state.characters = [...state.characters, char];
             saveCharacters();
@@ -591,7 +573,7 @@
     }
 
     // ===== 世界书 =====
-    const loreSettings = Object.assign({ book: '', auto: true, readAi: false }, readStoredJson('coc_dice_lorebook') ?? {});
+    const loreSettings = Object.assign({ book: '', auto: true, readAi: true, rule: '' }, readStoredJson('coc_dice_lorebook') ?? {});
     const LORE_PREFIX = 'COC6调查员·';
     const LORE_RULE = 'COC6调查员·数值回写规则';
     const aiUpdatePrompt = `【COC6 数值回写】本回合里如果有角色的 HP、MP、SAN、幸运、属性或技能发生变化，在正文最后另起一行，用下面的格式写出变化后的最终数值（不是变化量）。只列出有变化的角色和字段；没有变化时不要输出这个块。
@@ -696,8 +678,9 @@
     function writeLoreRule() {
         return editLorebook(({ find, add }) => {
             const entry = find(LORE_RULE) ?? add([], LORE_RULE, true);
-            if (entry.content === aiUpdatePrompt) return 0;
-            entry.content = aiUpdatePrompt;
+            const rule = loreSettings.rule.trim() || aiUpdatePrompt;
+            if (entry.content === rule) return 0;
+            entry.content = rule;
             return 1;
         });
     }
@@ -778,12 +761,16 @@
                 ${books.map(name => `<option ${name === book ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select></label>
             <div class="btn-action-row">
                 <button type="button" class="btn-secondary" id="lore-create">新建并绑定到当前聊天</button>
-                <button type="button" class="btn-secondary" id="lore-write-all">写入全部角色</button>
                 <button type="button" class="btn-secondary" id="lore-write-rule">写入 AI 回写规则</button>
             </div>
+            <details><summary class="hint">编辑 AI 回写规则</summary>
+                <textarea class="form-input lore-rule" id="lore-rule" rows="8">${escapeHtml(loreSettings.rule.trim() || aiUpdatePrompt)}</textarea>
+                <div class="btn-action-row"><button type="button" class="btn-secondary" id="lore-rule-reset">恢复默认</button></div>
+                <p class="hint">规则里要保留 &lt;coc6_update&gt; 块的格式，工具靠它读取数值。改完再点「写入 AI 回写规则」更新世界书。</p>
+            </details>
             <label class="hint"><input type="checkbox" id="lore-auto" ${loreSettings.auto ? 'checked' : ''}> 数值变化后自动更新已写入的角色条目</label>
             <label class="hint"><input type="checkbox" id="lore-ai" ${loreSettings.readAi ? 'checked' : ''}> 读取 AI 回复里的 &lt;coc6_update&gt; 数值块，写回本地角色</label>
-            <p class="hint">每名角色一个常驻条目，标题为「${LORE_PREFIX}角色名」。工具里扣 HP、SAN 或改档案后会自动改写条目；AI 按回写规则输出数值块后，工具也会同步。</p>`
+            <p class="hint">顶部「同步角色」会把全部角色写成常驻条目「${LORE_PREFIX}角色名」。之后工具里扣 HP、SAN 或改档案会自动改写条目；AI 回复里带数值块时，工具会自动读取并同步。</p>`
             : '<p class="hint">当前环境读不到酒馆的世界书接口。</p>'}
             <p class="hint" id="lore-status" aria-live="polite"></p>
         `;
@@ -804,12 +791,18 @@
             saveLoreSettings();
             renderLoreSettings(section);
         };
+        const ruleBox = section.querySelector('#lore-rule');
+        ruleBox.onchange = () => {
+            loreSettings.rule = ruleBox.value.trim() === aiUpdatePrompt.trim() ? '' : ruleBox.value;
+            saveLoreSettings();
+        };
+        section.querySelector('#lore-rule-reset').onclick = () => {
+            loreSettings.rule = '';
+            ruleBox.value = aiUpdatePrompt;
+            saveLoreSettings();
+        };
         section.querySelector('#lore-auto').onchange = event => { loreSettings.auto = event.target.checked; saveLoreSettings(); };
         section.querySelector('#lore-ai').onchange = event => { loreSettings.readAi = event.target.checked; saveLoreSettings(); };
-        section.querySelector('#lore-write-all').onclick = event => run(event.currentTarget, async () => {
-            const { book: target, changed } = await writeLore(effectiveCharacters(), { create: true });
-            return `已更新世界书「${target}」中的 ${changed} 个角色条目。`;
-        });
         section.querySelector('#lore-write-rule').onclick = event => run(event.currentTarget, async () => {
             const { book: target } = await writeLoreRule();
             if (!loreSettings.readAi) {
@@ -979,7 +972,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .panel-sync-status { margin: 0; padding: 5px 14px; color: var(--accent); background: var(--primary-light); border-bottom: 1px solid var(--line); font-size: 12px; }
 .nav-tabs {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 3px;
     flex-shrink: 0;
     padding: 7px 10px;
@@ -1778,16 +1771,21 @@ button.edition-card {
 .creator-points b { color: var(--accent); }
 .panel-body .over { color: var(--danger); }
 .creator-skills { display: grid; gap: 3px; }
-.creator-skill { display: grid; grid-template-columns: 22px minmax(0, 1fr) 2.6em 3.6em 3.6em 2.4em; align-items: center; gap: 5px; }
+.creator-skill { display: grid; grid-template-columns: minmax(0, 1fr) 38px 52px 52px 34px; align-items: center; gap: 5px; }
+.creator-skill > :not(:first-child) { text-align: center; }
+.creator-skill .number { justify-self: stretch; }
+.nowrap { white-space: nowrap; flex: none; }
+.lore-rule { min-height: 9em; margin-top: 6px; resize: vertical; font-size: 12px; line-height: 1.5; }
+.custom-roll-box #creator-attr-name, .custom-roll-box #creator-skill-name { flex: 1 1 6em; min-width: 0; }
 .creator-skill.head { color: var(--text-muted); font-size: 11px; }
 .creator-skill .form-input { min-height: 28px; padding: 2px 4px; text-align: center; }
 .creator-skill.occ > span:nth-child(2) { font-weight: 700; }
-.creator-star { padding: 0; border: 0; background: none; color: var(--accent); font-size: 15px; }
 .char-actions { flex-wrap: wrap; justify-content: flex-end; }
 .hp-line { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; }
 .hp-line .btn-icon { min-width: 24px; min-height: 22px; padding: 0; }
 .hp-bar { width: 64px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--danger) var(--hp), var(--bg-hover) var(--hp)); }
-:host .panel .creator-btn { font-size: 17px; }
+:host .panel .creator-btn { display: grid; place-items: center; padding: 0; border-color: transparent; background: transparent; box-shadow: none; color: inherit; }
+:host .panel .creator-btn svg { width: 19px; height: 19px; display: block; }
 
 /* 所有主题：紧凑题头，标题单行；导航文字不换行。 */
 :host .panel .panel-header { min-height: 0; padding: 7px 10px 7px 12px; align-items: center; }
@@ -1853,14 +1851,14 @@ button.edition-card {
                 <div class="title-name">调查员骰盅</div>
             </div>
             <div class="panel-tools">
-                <button type="button" class="close-btn creator-btn" id="btn-open-creator" title="投掷新调查员（COC6 车卡）" aria-label="投掷新调查员">↻</button>
-                <button type="button" class="panel-sync-btn" id="btn-sync-roles" title="读取最新楼层的角色变量">同步角色</button>
+                <button type="button" class="close-btn creator-btn" id="btn-open-creator" title="投掷新调查员（COC6 车卡）" aria-label="投掷新调查员"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+                <button type="button" class="panel-sync-btn" id="btn-sync-roles" title="读取最新楼层的角色变量，并把全部角色写入世界书">同步角色</button>
                 <button type="button" class="close-btn" id="btn-close-panel" title="收起面板" aria-label="收起面板">×</button>
             </div>
         </header>
         <p id="panel-sync-status" class="panel-sync-status" aria-live="polite" hidden></p>
         <nav class="nav-tabs" aria-label="骰盅功能">
-            ${[['roll', '投骰'], ['opposed', '对抗'], ['combat', '战斗轮'], ['san', '理智'], ['mvu', 'MVU'], ['chars', '角色'], ['settings', '设置']]
+            ${[['roll', '投骰'], ['opposed', '对抗'], ['combat', '战斗轮'], ['san', '理智'], ['chars', '角色'], ['settings', '设置']]
                 .map(([tab, label]) => `<button type="button" class="nav-tab" data-tab="${tab}">${label}</button>`).join('')}
         </nav>
         <div class="panel-body" id="tab-content"></div>
@@ -3375,10 +3373,22 @@ button.edition-card {
             : '当前聊天没有可用的 MVU 角色表。';
     }
 
-    function syncRolePanel() {
-        mvuState.notice = formatMvuSyncStatus(refreshMvu(false));
+    async function syncRolePanel() {
+        const snapshot = refreshMvu(false);
+        mvuState.notice = snapshot ? formatMvuSyncStatus(snapshot) : '';
         const status = shadow.getElementById('panel-sync-status');
-        status.textContent = mvuState.notice;
+        const button = shadow.getElementById('btn-sync-roles');
+        button.disabled = true;
+        let lore;
+        try {
+            const { book, changed } = await writeLore(effectiveCharacters(), { create: true });
+            lore = `已把 ${effectiveCharacters().length} 名角色写入世界书「${book}」${changed ? '' : '（内容没有变化）'}。`;
+        } catch (error) {
+            lore = error.message || '写入世界书失败。';
+        } finally {
+            button.disabled = false;
+        }
+        status.textContent = [mvuState.notice, lore].filter(Boolean).join(' ');
         status.hidden = false;
         const editing = state.currentTab === 'chars' && (state.editingChar || state.importingCharacters);
         if (!editing) renderTabContent();
