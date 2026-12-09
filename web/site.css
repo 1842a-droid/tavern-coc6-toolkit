@@ -1,0 +1,56 @@
+:root {
+    color-scheme: dark;
+    font: 100%/1.6 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    color: #e9e2d5;
+    background: #181c24;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    min-height: 100vh;
+    margin: 0;
+    padding: 0 clamp(12px, 4vw, 32px) 2rem;
+    background:
+        radial-gradient(ellipse at 50% 0, #40372c80, transparent 50rem),
+        #181c24;
+}
+
+.site-header,
+#dice-app,
+.site-footer {
+    max-width: 58rem;
+    margin-inline: auto;
+}
+
+.site-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3.75rem;
+}
+
+.site-ruleset {
+    color: #f1cf95;
+    font-size: 0.875rem;
+    font-weight: 650;
+    letter-spacing: .08em;
+}
+
+.site-header a {
+    color: inherit;
+    padding: 0.25rem 0;
+    text-underline-offset: 0.25rem;
+}
+
+.site-header a:focus-visible {
+    outline: 2px solid #f1cf95;
+    outline-offset: 5px;
+}
+
+.site-footer {
+    padding-top: 1rem;
+    color: #c9c0b1;
+    font-size: 0.875rem;
+}

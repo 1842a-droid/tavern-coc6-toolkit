@@ -1,0 +1,41 @@
+name: Publish online dice roller
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - web/**
+      - extension/widgets.js
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/configure-pages@v5
+      - name: Package the standalone site
+        run: |
+          mkdir -p _site/web _site/extension
+          cp index.html _site/
+          cp web/site.css web/standalone.js _site/web/
+          cp extension/widgets.js _site/extension/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
+        id: deployment

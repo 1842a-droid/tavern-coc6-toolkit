@@ -1,6 +1,10 @@
 
 # COC6 调查员骰盅
 
+[打开在线骰盅](https://1842a-droid.github.io/tavern-coc6-toolkit/)
+
+网页支持投骰、技能与属性检定、对抗、战斗轮、理智检定和车卡。调查员保存在当前浏览器，可在「设置 → 本地角色备份」和酒馆插件之间通过 JSON 转移。世界书、MVU 和聊天楼层功能在酒馆插件里使用。
+
 在 TauriTavern 或 SillyTavern 顶部选择「扩展 → 安装扩展」，粘贴下方仓库链接，分支留空。安装后刷新，点输入框左侧魔棒菜单里的「跑团骰盅」，或点悬浮球打开。已安装的扩展可以在扩展管理里更新。
 
 https://github.com/1842a-droid/tavern-coc6-toolkit

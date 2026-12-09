@@ -1,6 +1,7 @@
-export function mountDice(runtime) {
+export function mountDice(runtime, { mount = null } = {}) {
     const { getChatMessages, getLastMessageId, eventOn, waitGlobalInitialized, tavern_events, SillyTavern, getScriptButtons, replaceScriptButtons } = runtime;
     const WIDGET_ID = 'st-coc6-dice-widget';
+    const standalone = mount !== null;
 
     // 默认预设角色数据
     const DEFAULT_CHARACTERS = [
@@ -23,10 +24,10 @@ export function mountDice(runtime) {
     const THEMES = {};
 
     // 宿主环境处理
-    let targetDoc = document;
-    let targetWin = window;
+    let targetDoc = mount?.ownerDocument ?? document;
+    let targetWin = targetDoc.defaultView;
     try {
-        if (window.parent && window.parent.document) {
+        if (!standalone && window.parent && window.parent.document) {
             targetDoc = window.parent.document;
             targetWin = window.parent;
         }
@@ -852,8 +853,13 @@ export function mountDice(runtime) {
 
     const container = targetDoc.createElement('div');
     container.id = WIDGET_ID;
-    container.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:5200;';
-    targetDoc.body.appendChild(container);
+    if (standalone) {
+        container.dataset.standalone = '';
+        mount.appendChild(container);
+    } else {
+        container.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:5200;';
+        targetDoc.body.appendChild(container);
+    }
     const shadow = container.attachShadow({ mode: 'open' });
     const styleEl = targetDoc.createElement('style');
     shadow.appendChild(styleEl);
@@ -1822,11 +1828,32 @@ button.edition-card {
 `;
     const FRAME_CSS = buildFrameCss();
 
+    const PAGE_CSS = `
+:host([data-standalone]) { display: block; font-size: 1rem; }
+:host([data-standalone]) .panel { position: relative; width: 100%; max-height: none; }
+:host([data-standalone]) .panel-header { padding-inline: clamp(12px, 3vw, 28px); cursor: default; touch-action: auto; }
+:host([data-standalone]) .panel .title-name { font-size: clamp(20px, 3vw, 32px); }
+:host([data-standalone]) .panel .creator-btn { width: auto; padding: 0 9px; font: inherit; font-size: .875rem; white-space: nowrap; }
+:host([data-standalone]) .panel .nav-tab { min-height: 42px; font-size: .9rem; }
+:host([data-standalone]) .panel-body { padding: clamp(12px, 3vw, 26px); min-height: 20rem; overflow: visible; }
+:host([data-standalone]) :is(.form-label, .hint, .char-item-info, .edition-sub) { font-size: .875rem; }
+:host([data-standalone]) :is(.form-input, .input-field, select) { font-size: 1rem; }
+:host([data-standalone]) .skill-btn .val { flex: none; white-space: nowrap; }
+:host([data-standalone]) .edition-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); }
+@media (min-width: 700px) {
+    :host([data-standalone]) .grid-btn-container { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); }
+}
+@media (max-width: 440px) {
+    :host([data-standalone]) .panel .nav-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    :host([data-standalone]) .title-mark { width: 30px; height: 30px; }
+}
+`;
+
     function updateThemeStyle() {
         container.dataset.design = themeDesigns[state.currentTheme]?.id ?? '';
         container.style.setProperty('--ball-size', state.ballSize + 'px');
         const palette = Object.entries(THEMES[state.currentTheme]).map(([key, value]) => `${key}: ${value};`).join('\n');
-        styleEl.textContent = `:host {${palette}}\n` + BASE_CSS + '\n' + FRAME_CSS;
+        styleEl.textContent = `:host {${palette}}\n` + BASE_CSS + '\n' + FRAME_CSS + (standalone ? PAGE_CSS : '');
     }
     updateThemeStyle();
 
@@ -1838,22 +1865,24 @@ button.edition-card {
     ballEl.title = '点击打开骰盅，按住拖动';
     ballEl.setAttribute('aria-label', '显隐调查员骰盅');
     ballEl.innerHTML = diceIcon;
-    shadow.appendChild(ballEl);
+    if (!standalone) shadow.appendChild(ballEl);
 
     const panelEl = targetDoc.createElement('section');
     panelEl.className = 'panel hidden';
     panelEl.classList.toggle('dark', themeIsDark(state.currentTheme));
     panelEl.setAttribute('aria-label', '调查员骰盅');
     panelEl.innerHTML = `
-        <header class="panel-header" id="drag-header" title="可拖动面板">
+        <header class="panel-header" id="drag-header"${standalone ? '' : ' title="可拖动面板"'}>
             <div class="panel-title">
                 <span class="title-mark">${diceIcon}</span>
                 <div class="title-name">调查员骰盅</div>
             </div>
             <div class="panel-tools">
-                <button type="button" class="close-btn creator-btn" id="btn-open-creator" title="投掷新调查员（COC6 车卡）" aria-label="投掷新调查员"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+                ${standalone
+                    ? '<button type="button" class="panel-sync-btn creator-btn" id="btn-open-creator">投掷调查员</button>'
+                    : `<button type="button" class="close-btn creator-btn" id="btn-open-creator" title="投掷新调查员（COC6 车卡）" aria-label="投掷新调查员"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
                 <button type="button" class="panel-sync-btn" id="btn-sync-roles" title="读取最新楼层的角色变量，并把全部角色写入世界书">同步角色</button>
-                <button type="button" class="close-btn" id="btn-close-panel" title="收起面板" aria-label="收起面板">×</button>
+                <button type="button" class="close-btn" id="btn-close-panel" title="收起面板" aria-label="收起面板">×</button>`}
             </div>
         </header>
         <p id="panel-sync-status" class="panel-sync-status" aria-live="polite" hidden></p>
@@ -1888,6 +1917,7 @@ button.edition-card {
     }
 
     function placeWidgets() {
+        if (standalone) return;
         place(ballEl, positions.get(ballEl) ?? {
             left: targetWin.innerWidth - ballEl.offsetWidth - 14, top: targetWin.innerHeight * .6
         });
@@ -1976,10 +2006,20 @@ button.edition-card {
         setPanelOpen(panelEl.classList.contains('hidden'));
     }
 
-    enableDrag(ballEl, ballEl, togglePanel);
-    enableDrag(panelEl, shadow.getElementById('drag-header'));
-    shadow.getElementById('btn-close-panel').onclick = () => setPanelOpen(false);
-    shadow.getElementById('btn-sync-roles').onclick = () => syncRolePanel();
+    let sizeObserver;
+    if (!standalone) {
+        enableDrag(ballEl, ballEl, togglePanel);
+        enableDrag(panelEl, shadow.getElementById('drag-header'));
+        shadow.getElementById('btn-close-panel').onclick = () => setPanelOpen(false);
+        shadow.getElementById('btn-sync-roles').onclick = () => syncRolePanel();
+        sizeObserver = new targetWin.ResizeObserver(() => {
+            if (!panelEl.classList.contains('dragging')) placeWidgets();
+        });
+        sizeObserver.observe(panelEl);
+        targetWin.addEventListener('resize', placeWidgets, { signal: listeners.signal });
+        updateBallVisibility();
+        setPanelOpen(false);
+    }
     shadow.getElementById('btn-open-creator').onclick = () => {
         state.currentTab = 'create';
         state.editingChar = null;
@@ -1987,13 +2027,6 @@ button.edition-card {
         if (panelEl.classList.contains('hidden')) setPanelOpen(true);
         renderTabContent(true);
     };
-    const sizeObserver = new targetWin.ResizeObserver(() => {
-        if (!panelEl.classList.contains('dragging')) placeWidgets();
-    });
-    sizeObserver.observe(panelEl);
-    targetWin.addEventListener('resize', placeWidgets, { signal: listeners.signal });
-    updateBallVisibility();
-    setPanelOpen(false);
 
     const navTabs = shadow.querySelectorAll('.nav-tab');
     navTabs.forEach(tab => {
@@ -2279,8 +2312,8 @@ button.edition-card {
             ${details}
             <div class="btn-action-row">
                 ${san && san.before !== san.after ? `<button type="button" class="btn-primary" id="btn-apply-san" ${applyEnabled ? '' : 'disabled'}>${san.applied ? '已扣减 SAN' : '扣减 SAN'}</button>` : ''}
-                <button type="button" class="${san ? 'btn-secondary' : 'btn-primary'}" id="btn-fill-input">填入输入框</button>
-                <button type="button" class="btn-secondary" id="btn-copy-result">复制结果</button>
+                ${standalone ? '' : `<button type="button" class="${san ? 'btn-secondary' : 'btn-primary'}" id="btn-fill-input">填入输入框</button>`}
+                <button type="button" class="${standalone && !san ? 'btn-primary' : 'btn-secondary'}" id="btn-copy-result">复制结果</button>
             </div>
             ${san ? `<p class="hint" id="san-status" ${sanStatus ? '' : 'hidden'}>${escapeHtml(sanStatus)}</p>` : ''}
             <p class="result-error" hidden></p>
@@ -2299,18 +2332,20 @@ button.edition-card {
         };
         const status = area.querySelector('.result-error');
         const copy = area.querySelector('#btn-copy-result');
-        area.querySelector('#btn-fill-input').onclick = () => {
-            const input = targetDoc.getElementById('send_textarea');
-            if (!input) {
-                status.textContent = '找不到酒馆聊天输入框，请先打开聊天或复制结果。';
-                status.hidden = false;
-                return;
-            }
-            input.value = result.text;
-            input.dispatchEvent(new targetWin.Event('input', { bubbles: true }));
-            setPanelOpen(false);
-            input.focus();
-        };
+        if (!standalone) {
+            area.querySelector('#btn-fill-input').onclick = () => {
+                const input = targetDoc.getElementById('send_textarea');
+                if (!input) {
+                    status.textContent = '找不到酒馆聊天输入框，请先打开聊天或复制结果。';
+                    status.hidden = false;
+                    return;
+                }
+                input.value = result.text;
+                input.dispatchEvent(new targetWin.Event('input', { bubbles: true }));
+                setPanelOpen(false);
+                input.focus();
+            };
+        }
         copy.onclick = async () => {
             try {
                 await targetWin.navigator.clipboard.writeText(result.text);
@@ -2323,7 +2358,8 @@ button.edition-card {
         };
         if (reveal) {
             placeWidgets();
-            container.scrollTop = container.scrollHeight;
+            if (standalone) area.scrollIntoView({ block: 'nearest' });
+            else container.scrollTop = container.scrollHeight;
         }
     }
 
@@ -2634,7 +2670,7 @@ button.edition-card {
             <div class="split">
                 <h3 class="section-label">调查员档案（${characters.length}）</h3>
                 <div class="btn-action-row">
-                    <button type="button" class="btn-secondary" id="ai-import-open">从 AI 楼层导入</button>
+                    ${standalone ? '' : '<button type="button" class="btn-secondary" id="ai-import-open">从 AI 楼层导入</button>'}
                     <button type="button" class="btn-primary" id="btn-add-new-char">新增调查员</button>
                 </div>
             </div>
@@ -2650,17 +2686,17 @@ button.edition-card {
                         <button type="button" class="btn-icon" data-hp="${escapeHtml(char.id)}" data-delta="1" aria-label="${escapeHtml(char.name)} HP 加 1">+</button></div>` : ''}
                 </div>
                 <div class="char-actions">
-                    <button type="button" class="btn-secondary" data-lore="${escapeHtml(char.id)}" title="写入或更新世界书条目">世界书</button>
+                    ${standalone ? '' : `<button type="button" class="btn-secondary" data-lore="${escapeHtml(char.id)}" title="写入或更新世界书条目">世界书</button>`}
                     <button type="button" class="btn-secondary" data-edit="${escapeHtml(char.id)}">编辑</button>
                     ${!char.mvu && snapshot ? `<button type="button" class="btn-secondary" data-promote="${escapeHtml(char.id)}">写入 MVU</button>` : ''}
                     ${!char.mvu ? `<button type="button" class="btn-icon del" data-delete="${escapeHtml(char.id)}" aria-label="删除 ${escapeHtml(char.name)}" ${state.characters.length === 1 ? 'disabled' : ''}>×</button>` : ''}
                 </div>
             </div>`).join('')}</div>
         `;
-        container.querySelector('#ai-import-open').onclick = () => {
+        container.querySelector('#ai-import-open')?.addEventListener('click', () => {
             state.importingCharacters = true;
             renderTabContent(true);
-        };
+        });
         container.querySelector('#btn-add-new-char').onclick = () => {
             const current = refreshMvu(false);
             state.editingChar = {
@@ -2877,7 +2913,7 @@ button.edition-card {
                 <h3 class="section-label">${label}</h3>
                 <div class="edition-grid">${themeDesignCards(group)}</div>
             </section>`).join('')}
-            <section class="section-card">
+            ${standalone ? '' : `<section class="section-card">
                 <h3 class="section-label">悬浮球与位置</h3>
                 <p class="hint">拖动悬浮球或面板标题栏即可移动，位置会自动记住。输入框左侧魔棒菜单里的「跑团骰盅」也能打开面板。</p>
                 <label class="ball-size-row"><span>悬浮球大小</span>
@@ -2889,7 +2925,7 @@ button.edition-card {
                     <button type="button" class="btn-secondary" id="btn-reset-position">重置位置</button>
                 </div>
             </section>
-            <section class="section-card" id="lore-settings"></section>
+            <section class="section-card" id="lore-settings"></section>`}
             <section class="section-card">
                 <h3 class="section-label">本地角色备份</h3>
                 <div class="btn-action-row">
@@ -2912,26 +2948,28 @@ button.edition-card {
                 container.scrollTop = scrollTop;
             };
         });
-        renderLoreSettings(container.querySelector('#lore-settings'));
-        const ballSize = container.querySelector('#ball-size');
-        ballSize.oninput = () => {
-            state.ballSize = Number(ballSize.value);
-            container.querySelector('#ball-size-value').textContent = state.ballSize + 'px';
-            updateThemeStyle();
-            placeWidgets();
-        };
-        ballSize.onchange = () => storeValue('coc_dice_ball_size', String(state.ballSize));
-        container.querySelector('#btn-toggle-ball').onclick = () => {
-            state.showBall = !state.showBall;
-            storeValue('coc_dice_show_ball', String(state.showBall));
-            updateBallVisibility();
-            renderSettingsTab(container);
-        };
-        container.querySelector('#btn-reset-position').onclick = () => {
-            positions.clear();
-            for (const key of positionKeys.values()) storeValue(key, 'null');
-            placeWidgets();
-        };
+        if (!standalone) {
+            renderLoreSettings(container.querySelector('#lore-settings'));
+            const ballSize = container.querySelector('#ball-size');
+            ballSize.oninput = () => {
+                state.ballSize = Number(ballSize.value);
+                container.querySelector('#ball-size-value').textContent = state.ballSize + 'px';
+                updateThemeStyle();
+                placeWidgets();
+            };
+            ballSize.onchange = () => storeValue('coc_dice_ball_size', String(state.ballSize));
+            container.querySelector('#btn-toggle-ball').onclick = () => {
+                state.showBall = !state.showBall;
+                storeValue('coc_dice_show_ball', String(state.showBall));
+                updateBallVisibility();
+                renderSettingsTab(container);
+            };
+            container.querySelector('#btn-reset-position').onclick = () => {
+                positions.clear();
+                for (const key of positionKeys.values()) storeValue(key, 'null');
+                placeWidgets();
+            };
+        }
         container.querySelector('#btn-export-data').onclick = () => {
             const anchor = targetDoc.createElement('a');
             const date = new Date().toLocaleDateString('sv-SE');
@@ -3708,7 +3746,7 @@ button.edition-card {
     }
 
 
-    const removeLauncher = mountComposerLauncher();
+    const removeLauncher = standalone ? null : mountComposerLauncher();
     if (typeof getScriptButtons === 'function' && typeof replaceScriptButtons === 'function') {
         const buttons = getScriptButtons();
         const retained = buttons.filter(button => button.name !== '显隐跑团面板' && button.name !== '跑团');
@@ -3716,13 +3754,16 @@ button.edition-card {
     }
     container.disposeCocDice = () => {
         listeners.abort();
-        sizeObserver.disconnect();
+        sizeObserver?.disconnect();
         targetWin.clearTimeout(mvuState.job);
         for (const subscription of mvuState.subscriptions) subscription?.stop?.();
-        removeLauncher();
+        removeLauncher?.();
         window.removeEventListener('pagehide', container.disposeCocDice);
         container.remove();
     };
-    window.addEventListener('pagehide', container.disposeCocDice, { once: true });
-    bindMvuSync();
+    if (standalone) setPanelOpen(true);
+    else {
+        window.addEventListener('pagehide', container.disposeCocDice, { once: true });
+        bindMvuSync();
+    }
 }
