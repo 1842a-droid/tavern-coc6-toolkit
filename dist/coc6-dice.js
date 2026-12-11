@@ -1,6 +1,7 @@
-(function initCocDiceWidget() {
-    if (window.parent[Symbol.for("tavern-coc6-toolkit/native-extension")]) return;
+function mountDice(runtime, { mount = null } = {}) {
+    const { getChatMessages, getLastMessageId, eventOn, waitGlobalInitialized, tavern_events, SillyTavern, getScriptButtons, replaceScriptButtons } = runtime;
     const WIDGET_ID = 'st-coc6-dice-widget';
+    const standalone = mount !== null;
 
     // 默认预设角色数据
     const DEFAULT_CHARACTERS = [
@@ -8,25 +9,26 @@
             id: 'char_default_1',
             name: '亚瑟·霍姆斯',
             attrs: {
-                '力量': 50, '敏捷': 65, '意志': 70, '体质': 55,
-                '外貌': 60, '体型': 65, '智力': 75, '教育': 80,
+                '力量': 10, '敏捷': 13, '意志': 14, '体质': 11,
+                '外貌': 12, '体型': 13, '智力': 15, '教育': 16,
                 '理智': 70, '幸运': 60
             },
             skills: {
                 '侦查': 70, '聆听': 65, '图书馆使用': 75,
                 '说服': 60, '心理学': 70, '潜行': 50,
                 '闪避': 32, '手枪': 55, '格斗': 50
-            }
+            },
+            info: { '属性刻度': '六版原值' }
         }
     ];
 
     const THEMES = {};
 
     // 宿主环境处理
-    let targetDoc = document;
-    let targetWin = window;
+    let targetDoc = mount?.ownerDocument ?? document;
+    let targetWin = targetDoc.defaultView;
     try {
-        if (window.parent && window.parent.document) {
+        if (!standalone && window.parent && window.parent.document) {
             targetDoc = window.parent.document;
             targetWin = window.parent;
         }
@@ -43,42 +45,42 @@
         ['mascot', '角色贴纸']
     ];
     const themeDesigns = {
-        '档案': { id: 'archive', group: 'mystery', dark: false, subtitle: '牛皮纸卷宗、折角和朱红密级章', colors: ['#f7f3ea','#efe8da','#e6dcc8','#8a5a2b','#2f2720','#6a5b4d','#eadfc9','#2f5e44','#953236','#5f4479'] },
-        '旧报馆': { id: 'gazette', group: 'mystery', subtitle: '毛边新闻纸、铅字栏线', colors: ['#f4efe3','#ece5d5','#e2d8c3','#843e2d','#34271f','#5e4d3e','#e8dcc6','#3b603f','#883827','#64476f'] },
-        '密大图书馆': { id: 'library', group: 'mystery', subtitle: '胡桃木书架、铜护角和索引卡', colors: ['#f6f3ec','#ede7dc','#e2d9c9','#6b4a2f','#2e2620','#665a4e','#e6dccb','#36614a','#8f3a32','#5d4a7a'] },
-        '黑色侦探': { id: 'noir', group: 'mystery', dark: true, subtitle: '百叶窗光影、相角和一点口红红', colors: ['#1c1c1e','#252527','#303033','#c94a4a','#ecebe7','#a8a6a0','#3a2b2c','#8fc9a3','#ff9a8f','#c9b2e6'] },
-        '装饰艺术': { id: 'deco', group: 'mystery', subtitle: '黑金扇形、阶梯转角的爵士酒店', colors: ['#f8f5ee','#efeadf','#e4ddcd','#9a7a3a','#1f1d1a','#5f594f','#ebe2cc','#2f5f4a','#8f3434','#5c4a7c'] },
-        '电报局': { id: 'telegram', group: 'mystery', subtitle: '打孔纸带、黄色电文条', colors: ['#f6f4ec','#eeebdf','#e3dfcf','#8a6a1c','#28261f','#615d51','#ece4c8','#33604a','#93382f','#5e4b78'] },
-        '航海日志': { id: 'logbook', group: 'mystery', subtitle: '麻绳边框、海图格线和罗盘', colors: ['#f5f2ea','#ebe7db','#dfdac9','#2f5a73','#24303a','#56636b','#dde5e6','#2f6250','#963a33','#5d4f80'] },
-        '炼金手稿': { id: 'alchemy', group: 'mystery', subtitle: '羊皮纸、铜绿与符印圆环', colors: ['#f6f2e8','#ede7d8','#e2d9c4','#3f6b5e','#2c2620','#645a4c','#dfe4d6','#356349','#8c3b2e','#644a78'] },
+        '档案': { id: 'archive', group: 'mystery', dark: false, colors: ['#f7f3ea','#efe8da','#e6dcc8','#8a5a2b','#2f2720','#6a5b4d','#eadfc9','#2f5e44','#953236','#5f4479'] },
+        '旧报馆': { id: 'gazette', group: 'mystery', colors: ['#f4efe3','#ece5d5','#e2d8c3','#843e2d','#34271f','#5e4d3e','#e8dcc6','#3b603f','#883827','#64476f'] },
+        '密大图书馆': { id: 'library', group: 'mystery', colors: ['#f6f3ec','#ede7dc','#e2d9c9','#6b4a2f','#2e2620','#665a4e','#e6dccb','#36614a','#8f3a32','#5d4a7a'] },
+        '黑色侦探': { id: 'noir', group: 'mystery', dark: true, colors: ['#1c1c1e','#252527','#303033','#c94a4a','#ecebe7','#a8a6a0','#3a2b2c','#8fc9a3','#ff9a8f','#c9b2e6'] },
+        '装饰艺术': { id: 'deco', group: 'mystery', colors: ['#f8f5ee','#efeadf','#e4ddcd','#9a7a3a','#1f1d1a','#5f594f','#ebe2cc','#2f5f4a','#8f3434','#5c4a7c'] },
+        '电报局': { id: 'telegram', group: 'mystery', colors: ['#f6f4ec','#eeebdf','#e3dfcf','#8a6a1c','#28261f','#615d51','#ece4c8','#33604a','#93382f','#5e4b78'] },
+        '航海日志': { id: 'logbook', group: 'mystery', colors: ['#f5f2ea','#ebe7db','#dfdac9','#2f5a73','#24303a','#56636b','#dde5e6','#2f6250','#963a33','#5d4f80'] },
+        '炼金手稿': { id: 'alchemy', group: 'mystery', colors: ['#f6f2e8','#ede7d8','#e2d9c4','#3f6b5e','#2c2620','#645a4c','#dfe4d6','#356349','#8c3b2e','#644a78'] },
 
-        '深海声呐': { id: 'sonar', group: 'night', dark: true, subtitle: '切角仪表框、声呐环与刻度', colors: ['#0c1f27','#122b35','#183842','#91dece','#d6ecea','#9fbfc2','#1b4048','#9ee5b8','#ffb2a0','#dab9f5'] },
-        '雨夜霓虹': { id: 'neon-rain', group: 'night', dark: true, subtitle: '断开的霓虹灯管和斜雨', colors: ['#172327','#1e2d31','#27393d','#ff9f9a','#e4efec','#adc3c0','#3e3439','#9cddbb','#ffadb4','#ebb5ee'] },
-        '银河': { id: 'orbit', group: 'night', dark: true, subtitle: '四角星芒、轨道和星点', colors: ['#17172a','#20203a','#2b2b4a','#b3a7fa','#ecebf8','#b9b7d6','#33305a','#99e0ce','#ffadbc','#e0adfa'] },
-        '极光雪原': { id: 'aurora', group: 'night', dark: true, subtitle: '冰晶切角和天幕极光', colors: ['#151c24','#1c252f','#25303b','#8fd6c4','#e8eef2','#a9b7c2','#22383d','#9ee5b8','#ffb0a8','#c9b5f2'] },
-        '塔罗牌': { id: 'tarot', group: 'night', dark: true, subtitle: '缺角牌框、细金线和菱形星', colors: ['#2a2430','#352d3b','#433848','#e5bf86','#f6ecdc','#d2c2bd','#4f3f4e','#acd4a6','#ffafa2','#e4b8e8'] },
-        '像素街机': { id: 'pixel', group: 'night', dark: true, subtitle: '阶梯像素角、莓紫和荧光黄', colors: ['#221d2b','#2c2538','#3a3149','#f6d765','#f3eef6','#c9bfd4','#463b58','#a6d97f','#ff99a6','#efb3ed'] },
+        '深海声呐': { id: 'sonar', group: 'night', dark: true, colors: ['#0c1f27','#122b35','#183842','#91dece','#d6ecea','#9fbfc2','#1b4048','#9ee5b8','#ffb2a0','#dab9f5'] },
+        '雨夜霓虹': { id: 'neon-rain', group: 'night', dark: true, colors: ['#172327','#1e2d31','#27393d','#ff9f9a','#e4efec','#adc3c0','#3e3439','#9cddbb','#ffadb4','#ebb5ee'] },
+        '银河': { id: 'orbit', group: 'night', dark: true, colors: ['#17172a','#20203a','#2b2b4a','#b3a7fa','#ecebf8','#b9b7d6','#33305a','#99e0ce','#ffadbc','#e0adfa'] },
+        '极光雪原': { id: 'aurora', group: 'night', dark: true, colors: ['#151c24','#1c252f','#25303b','#8fd6c4','#e8eef2','#a9b7c2','#22383d','#9ee5b8','#ffb0a8','#c9b5f2'] },
+        '塔罗牌': { id: 'tarot', group: 'night', dark: true, colors: ['#2a2430','#352d3b','#433848','#e5bf86','#f6ecdc','#d2c2bd','#4f3f4e','#acd4a6','#ffafa2','#e4b8e8'] },
+        '像素街机': { id: 'pixel', group: 'night', dark: true, colors: ['#221d2b','#2c2538','#3a3149','#f6d765','#f3eef6','#c9bfd4','#463b58','#a6d97f','#ff99a6','#efb3ed'] },
 
-        '绯玉园': { id: 'garden', group: 'east', subtitle: '海棠窗框、冷青与朱砂签条', colors: ['#f6efe6','#ecefe7','#e0e7dc','#8b3d3b','#263833','#536760','#e8d9d2','#316956','#8e382e','#6c4b84'] },
-        '水墨': { id: 'ink', group: 'east', subtitle: '飞白毛边、宣纸与印章', colors: ['#f5f2e9','#eeebe0','#e4e1d5','#35443a','#232820','#535b50','#e0e5d9','#29543e','#8a3d30','#63467c'] },
-        '和纸 · 青海波': { id: 'washi', group: 'east', subtitle: '靛蓝青海波、朱印和生成色纸', colors: ['#f7f5f0','#efece4','#e5e0d4','#2e4a6b','#24282e','#5a5e64','#dfe3ea','#36614c','#a83a2f','#5f4c7a'] },
-        '樱吹雪': { id: 'sakura', group: 'east', subtitle: '樱花角饰、飘落花瓣和淡樱纸', colors: ['#fbf8f7','#f5efee','#ecdfe0','#a84a63','#3d2a2f','#6e5a5f','#f2dde2','#3a6650','#a83a3e','#6a4f86'] },
-        '枯山水': { id: 'zen', group: 'east', subtitle: '耙纹白砂、置石和木缘侧', colors: ['#f4f3ef','#ebe9e3','#dfdcd3','#4f5a4c','#2a2c28','#5e605a','#e1e3da','#3b6249','#94413a','#5f5079'] },
-        '朱漆鸟居': { id: 'torii', group: 'east', subtitle: '朱漆横梁、黑笠木和金色包角', colors: ['#f9f6f1','#f1ece4','#e7dfd3','#b23a2a','#2b2421','#655a52','#f1dcd5','#36614b','#a0302a','#5f4a7a'] },
-        '夏祭灯笼': { id: 'matsuri', group: 'east', dark: true, subtitle: '靛青夜色、红白纸灯笼串', colors: ['#1b1f2b','#232838','#2d3346','#e0574a','#efe9df','#b5b1a8','#3a2f38','#9ed8b0','#ff9f92','#cdb6ef'] },
+        '绯玉园': { id: 'garden', group: 'east', colors: ['#f6efe6','#ecefe7','#e0e7dc','#8b3d3b','#263833','#536760','#e8d9d2','#316956','#8e382e','#6c4b84'] },
+        '水墨': { id: 'ink', group: 'east', colors: ['#f5f2e9','#eeebe0','#e4e1d5','#35443a','#232820','#535b50','#e0e5d9','#29543e','#8a3d30','#63467c'] },
+        '和纸 · 青海波': { id: 'washi', group: 'east', colors: ['#f7f5f0','#efece4','#e5e0d4','#2e4a6b','#24282e','#5a5e64','#dfe3ea','#36614c','#a83a2f','#5f4c7a'] },
+        '樱吹雪': { id: 'sakura', group: 'east', colors: ['#fbf8f7','#f5efee','#ecdfe0','#a84a63','#3d2a2f','#6e5a5f','#f2dde2','#3a6650','#a83a3e','#6a4f86'] },
+        '枯山水': { id: 'zen', group: 'east', colors: ['#f4f3ef','#ebe9e3','#dfdcd3','#4f5a4c','#2a2c28','#5e605a','#e1e3da','#3b6249','#94413a','#5f5079'] },
+        '朱漆鸟居': { id: 'torii', group: 'east', colors: ['#f9f6f1','#f1ece4','#e7dfd3','#b23a2a','#2b2421','#655a52','#f1dcd5','#36614b','#a0302a','#5f4a7a'] },
+        '夏祭灯笼': { id: 'matsuri', group: 'east', dark: true, colors: ['#1b1f2b','#232838','#2d3346','#e0574a','#efe9df','#b5b1a8','#3a2f38','#9ed8b0','#ff9f92','#cdb6ef'] },
 
-        '奶油邮局手账': { id: 'post-journal', group: 'daily', subtitle: '邮票齿孔、方格手账和邮戳', colors: ['#fbf7ee','#f5eee1','#ecdfc9','#a45931','#45302a','#77594c','#f0dcc4','#35654b','#9c3a33','#6a5486'] },
-        '晴日信箱': { id: 'sun-letter', group: 'daily', subtitle: '航空信封红蓝斜纹和太阳', colors: ['#fbfaf5','#f3f2e8','#e9e7d6','#245889','#26374a','#536273','#e1e9f1','#2b6754','#a0383d','#5e5593'] },
-        '花海': { id: 'flora', group: 'daily', subtitle: '花瓣波边、淡紫和浆果粉', colors: ['#fbf8fa','#f4eef3','#ebe1ea','#803d79','#45324a','#6f5a72','#ecdbe8','#3c6956','#9a394d','#6f5199'] },
-        '森林标本': { id: 'herbarium', group: 'daily', subtitle: '标本台纸、四角胶带和叶片', colors: ['#f3f4ec','#eaede2','#dfe4d3','#426145','#2b3529','#58654f','#dbe3cb','#38664d','#94463b','#665785'] },
-        '野餐格纹': { id: 'picnic', group: 'daily', subtitle: '红白格纹桌布、奶油纸签', colors: ['#fbf8f3','#f3eee6','#e9e1d4','#a8403a','#3a2a24','#6f5c52','#f0dfd8','#3f6a45','#a83a33','#6a4f85'] },
-        '苏打汽水': { id: 'soda', group: 'daily', subtitle: '气泡圆框、薄荷汽水和樱桃', colors: ['#f7fbfa','#edf4f2','#e0ebe8','#2f7f75','#1f3a37','#4f6c68','#d8ebe7','#2f7a5a','#c8475a','#6f56a8'] },
-        '复古掌机': { id: 'handheld', group: 'daily', label: '红白游戏机', subtitle: '红白机壳、十字键与计分屏', colors: ['#fcf8f2','#f5ede4','#eadace','#a22b2d','#3b2b29','#73524b','#f2d9cd','#32674e','#982e2a','#724d7e'] },
+        '奶油邮局手账': { id: 'post-journal', group: 'daily', colors: ['#fbf7ee','#f5eee1','#ecdfc9','#a45931','#45302a','#77594c','#f0dcc4','#35654b','#9c3a33','#6a5486'] },
+        '晴日信箱': { id: 'sun-letter', group: 'daily', colors: ['#fbfaf5','#f3f2e8','#e9e7d6','#245889','#26374a','#536273','#e1e9f1','#2b6754','#a0383d','#5e5593'] },
+        '花海': { id: 'flora', group: 'daily', colors: ['#fbf8fa','#f4eef3','#ebe1ea','#803d79','#45324a','#6f5a72','#ecdbe8','#3c6956','#9a394d','#6f5199'] },
+        '森林标本': { id: 'herbarium', group: 'daily', colors: ['#f3f4ec','#eaede2','#dfe4d3','#426145','#2b3529','#58654f','#dbe3cb','#38664d','#94463b','#665785'] },
+        '野餐格纹': { id: 'picnic', group: 'daily', colors: ['#fbf8f3','#f3eee6','#e9e1d4','#a8403a','#3a2a24','#6f5c52','#f0dfd8','#3f6a45','#a83a33','#6a4f85'] },
+        '苏打汽水': { id: 'soda', group: 'daily', colors: ['#f7fbfa','#edf4f2','#e0ebe8','#2f7f75','#1f3a37','#4f6c68','#d8ebe7','#2f7a5a','#c8475a','#6f56a8'] },
+        '复古掌机': { id: 'handheld', group: 'daily', label: '红白游戏机', colors: ['#fcf8f2','#f5ede4','#eadace','#a22b2d','#3b2b29','#73524b','#f2d9cd','#32674e','#982e2a','#724d7e'] },
 
-        '动森 · 岛屿日常': { id: 'island', group: 'mascot', subtitle: '海岸波边、叶签和麦色纸', colors: ['#f8f6ec','#f0eee0','#e6e5d0','#507247','#33402c','#5c6a4f','#dfe6c8','#35654b','#8e443b','#68558a'] },
-        '玉桂狗 · 云朵咖啡': { id: 'cloud-cafe', group: 'mascot', subtitle: '云朵外框与白色圆角', colors: ['#f8fbfd','#eef4f8','#e1ebf2','#457eaa','#27465f','#557083','#d9e8f3','#346953','#91465b','#685d9b'] },
-        '自嘲熊 · 涂鸦信纸': { id: 'comic', group: 'mascot', subtitle: '手绘抖线、网点和对白框', colors: ['#fdfaf5','#f5efe6','#ece2d4','#393d42','#292d31','#5d544f','#f1dccb','#385e50','#a04638','#665478'] },
-        '布丁狗 · 焦糖布丁': { id: 'pudding', group: 'mascot', subtitle: '焦糖滴落边、布丁狗贴纸', colors: ['#fdf9ee','#f7f0de','#efe4c6','#99592f','#4e3221','#735a43','#f1dfb8','#41674f','#9c3d32','#6d5483'] }
+        '动森 · 岛屿日常': { id: 'island', group: 'mascot', colors: ['#f8f6ec','#f0eee0','#e6e5d0','#507247','#33402c','#5c6a4f','#dfe6c8','#35654b','#8e443b','#68558a'] },
+        '玉桂狗 · 云朵咖啡': { id: 'cloud-cafe', group: 'mascot', colors: ['#f8fbfd','#eef4f8','#e1ebf2','#457eaa','#27465f','#557083','#d9e8f3','#346953','#91465b','#685d9b'] },
+        '自嘲熊 · 涂鸦信纸': { id: 'comic', group: 'mascot', colors: ['#fdfaf5','#f5efe6','#ece2d4','#393d42','#292d31','#5d544f','#f1dccb','#385e50','#a04638','#665478'] },
+        '布丁狗 · 焦糖布丁': { id: 'pudding', group: 'mascot', colors: ['#fdf9ee','#f7f0de','#efe4c6','#99592f','#4e3221','#735a43','#f1dfb8','#41674f','#9c3d32','#6d5483'] }
     };
     const legacyThemes = {
         '白天': '晴日信箱', '薄荷': '森林标本', '芋泥': '花海', '西柚': '野餐格纹', '黑夜': '深海声呐',
@@ -98,10 +100,9 @@
             const active = title === state.currentTheme;
             const [paper, card, , accent, ink] = designColors.map(key => THEMES[title][key]);
             return `<button type="button" class="theme-card edition-card ${active ? 'active' : ''}" data-theme="${title}"
-                data-style="${design.id}" aria-pressed="${active}" title="${design.subtitle}"
+                data-style="${design.id}" aria-pressed="${active}"
                 style="--edition-bg:${paper};--edition-card:${card};--edition-ink:${ink};--edition-accent:${accent}">
                 <span class="edition-preview" aria-hidden="true"></span><span class="edition-name">${design.label ?? title}</span>
-                <span class="edition-sub">${design.subtitle}</span>
             </button>`;
         }).join('');
     }
@@ -290,8 +291,26 @@
         { key: 'STR', name: '力量', dice: '3d6' }, { key: 'CON', name: '体质', dice: '3d6' },
         { key: 'POW', name: '意志', dice: '3d6' }, { key: 'DEX', name: '敏捷', dice: '3d6' },
         { key: 'APP', name: '外貌', dice: '3d6' }, { key: 'SIZ', name: '体型', dice: '3d6' },
-        { key: 'INT', name: '智力', dice: '3d6' }, { key: 'EDU', name: '教育', dice: '3d6+3' }
+        { key: 'INT', name: '智力', dice: '2d6+6' }, { key: 'EDU', name: '教育', dice: '3d6+3' }
     ];
+
+    function isBaseAttribute(name) {
+        return coc6Attributes.some(attr => attr.name === name || attr.key === name);
+    }
+
+    function usesNativeAttributes(char) {
+        return char?.info?.['属性刻度'] === '六版原值';
+    }
+
+    function attributeCheckTarget(char, name, value) {
+        return usesNativeAttributes(char) && isBaseAttribute(name) && numericStat(value) !== null ? Number(value) * 5 : value;
+    }
+
+    function nativeAttributeValue(char, name, value) {
+        // 旧档案和 MVU 可能是百分属性，带入阻力表和行动顺序时换回六版点数。
+        const legacyScale = char?.info?.['原始属性'] || value > 21;
+        return !usesNativeAttributes(char) && isBaseAttribute(name) && legacyScale && value !== null ? Math.round(value / 5) : value;
+    }
     const coc6Skills = {
         '会计': 10, '人类学': 1, '考古学': 1, '艺术': 5, '天文学': 1, '议价': 5, '生物学': 1, '化学': 1,
         '攀爬': 40, '隐藏': 15, '手艺': 5, '信用评级': 15, '克苏鲁神话': 0, '乔装': 1, '闪避': 'DEX*2',
@@ -387,10 +406,9 @@
                         <span class="creator-attr-name">${name}<small>${key}</small></span>
                         <span class="creator-dice number">${draft.attrs[key].dice}</span>
                         <input class="form-input number" type="number" min="1" max="99" data-attr="${key}" value="${draft.attrs[key].value}" aria-label="${name}">
-                        <span class="creator-x5 number" data-x5="${key}">×5 = ${draft.attrs[key].value * 5}</span>
                         <button type="button" class="btn-icon" data-reroll="${key}" title="单独投掷${name}" aria-label="单独投掷${name}">🎲</button>
                     </div>`).join('')}
-                    ${draft.custom.map((attr, index) => `<div class="creator-attr">
+                    ${draft.custom.map((attr, index) => `<div class="creator-attr creator-attr-custom">
                         <span class="creator-attr-name">${escapeHtml(attr.name)}<small>自定义</small></span>
                         <span class="creator-dice number">${escapeHtml(attr.dice)}</span>
                         <input class="form-input number" type="number" min="0" max="999" data-custom="${index}" value="${attr.value}" aria-label="${escapeHtml(attr.name)}">
@@ -400,7 +418,7 @@
                 </div>
                 <div class="custom-roll-box">
                     <input class="form-input" id="creator-attr-name" placeholder="新属性名">
-                    <input class="form-input number" id="creator-attr-dice" placeholder="3d6*5" style="max-width:7em">
+                    <input class="form-input number" id="creator-attr-dice" placeholder="3d6" style="max-width:7em">
                     <button type="button" class="btn-secondary nowrap" id="creator-attr-add">添加属性</button>
                 </div>
                 <p class="hint" id="creator-roll-log">${escapeHtml(draft.log.at(-1) ?? '点 🎲 可以单独重投某项属性，也可以直接改数值。')}</p>
@@ -436,7 +454,7 @@
                 </div>
             </section>
             <section class="section-card">
-                <label class="hint"><input type="checkbox" id="creator-to-lore" ${loreSettings.auto ? 'checked' : ''}> 同时写入世界书条目（${escapeHtml(currentBook() || '未选择世界书')}）</label>
+                ${standalone ? '' : `<label class="hint"><input type="checkbox" id="creator-to-lore" ${loreSettings.auto ? 'checked' : ''}> 同时写入世界书条目（${escapeHtml(currentBook() || '未选择世界书')}）</label>`}
                 <p class="result-error" id="creator-error" hidden></p>
                 <div class="btn-action-row">
                     <button type="button" class="btn-primary" id="creator-save">保存调查员</button>
@@ -459,7 +477,6 @@
                 cell.textContent = total;
                 cell.classList.toggle('over', total > 99);
             });
-            coc6Attributes.forEach(({ key }) => { const cell = container.querySelector(`[data-x5="${key}"]`); if (cell) cell.textContent = `×5 = ${draft.attrs[key].value * 5}`; });
         }
         refresh();
         const rerender = () => { const top = container.scrollTop; renderCreatorTab(container); container.scrollTop = top; };
@@ -492,11 +509,11 @@
         });
         $('#creator-attr-add').onclick = () => {
             const name = $('#creator-attr-name').value.trim();
-            const dice = $('#creator-attr-dice').value.trim() || '3d6*5';
+            const dice = $('#creator-attr-dice').value.trim() || '3d6';
             const result = rollFormula(dice);
             if (!safeCharacterName(name) || !result || draft.custom.some(attr => attr.name === name)
-                || coc6Attributes.some(attr => attr.name === name)) {
-                $('#creator-roll-log').textContent = '请填写不重复的属性名和有效骰式，例如 3d6*5 或 2d6+6。';
+                || isBaseAttribute(name)) {
+                $('#creator-roll-log').textContent = '请填写不重复的属性名和有效骰式，例如 3d6 或 2d6+6。';
                 return;
             }
             draft.custom.push({ name, dice, value: result.total });
@@ -538,7 +555,7 @@
             error.textContent = problem;
             error.hidden = !problem;
             if (problem) return;
-            const attrs = Object.fromEntries(coc6Attributes.map(({ key, name: label }) => [label, draft.attrs[key].value * 5]));
+            const attrs = Object.fromEntries(coc6Attributes.map(({ key, name: label }) => [label, draft.attrs[key].value]));
             Object.assign(attrs, { '理智': d.SAN, '幸运': d.luck, '灵感': d.idea, '知识': d.know });
             for (const attr of draft.custom) attrs[attr.name] = attr.value;
             const skills = {};
@@ -551,7 +568,7 @@
             const char = {
                 id: 'char_' + (targetWin.crypto.randomUUID?.() ?? Date.now()), name, attrs, skills,
                 vitals: { HP: d.HP, '最大HP': d.HP, MP: d.MP, '最大MP': d.MP, '最大SAN': d.SANMax },
-                info: { ...(draft.occupation.trim() ? { '职业': draft.occupation.trim() } : {}), '伤害加值': d.db, '原始属性': Object.fromEntries(coc6Attributes.map(({ key }) => [key, draft.attrs[key].value])) }
+                info: { ...(draft.occupation.trim() ? { '职业': draft.occupation.trim() } : {}), '伤害加值': d.db, '属性刻度': '六版原值' }
             };
             state.characters = [...state.characters, char];
             saveCharacters();
@@ -559,7 +576,7 @@
             creator.draft = null;
             creator.notice = '';
             state.characterNotice = `「${name}」已保存到本地档案。`;
-            if ($('#creator-to-lore').checked) {
+            if ($('#creator-to-lore')?.checked) {
                 try {
                     const { book } = await writeLore([char], { create: true });
                     state.characterNotice += `已写入世界书「${book}」。`;
@@ -623,7 +640,8 @@
             status && `状态：${status}`,
             `属性：${list(char.attrs)}`,
             `技能：${list(char.skills)}`,
-            '（检定规则：D100 ≤ 数值为成功，1–5 大成功，96–100 大失败，数值一半以内为困难成功。）'
+            '（检定规则：D100 ≤ 目标值为成功，1–5 大成功，96–100 大失败，目标值一半以内为困难成功。）',
+            usesNativeAttributes(char) && '（基础属性为六版原值，普通属性检定的目标值为属性 × 5。）'
         ].filter(Boolean).join('\n');
     }
 
@@ -638,25 +656,30 @@
         };
     }
 
+    let pendingLoreWrite = Promise.resolve();
     async function editLorebook(edit) {
         const ctx = stContext();
         if (typeof ctx?.loadWorldInfo !== 'function' || typeof ctx.saveWorldInfo !== 'function') throw new Error('当前环境不能读写世界书。');
         const book = currentBook();
         if (!book) throw new Error('请先在「设置 → 世界书同步」里选择世界书。');
-        const loaded = await ctx.loadWorldInfo(book);
-        if (!loaded?.entries) throw new Error(`读取世界书「${book}」失败。`);
-        const data = structuredClone(loaded);
-        const find = comment => Object.values(data.entries).find(entry => entry?.comment === comment);
-        const add = (keys, comment, constant) => {
-            const uid = Math.max(-1, ...Object.keys(data.entries).map(Number).filter(Number.isInteger)) + 1;
-            return (data.entries[uid] = newLoreEntry(uid, keys, comment, constant));
-        };
-        const changed = edit({ find, add });
-        if (changed) {
-            await ctx.saveWorldInfo(book, data, true);
-            ctx.reloadWorldInfoEditor?.(book, false);
-        }
-        return { book, changed };
+        const write = pendingLoreWrite.then(async () => {
+            const loaded = await ctx.loadWorldInfo(book);
+            if (!loaded?.entries) throw new Error(`读取世界书「${book}」失败。`);
+            const data = structuredClone(loaded);
+            const find = comment => Object.values(data.entries).find(entry => entry?.comment === comment);
+            const add = (keys, comment, constant) => {
+                const uid = Math.max(-1, ...Object.keys(data.entries).map(Number).filter(Number.isInteger)) + 1;
+                return (data.entries[uid] = newLoreEntry(uid, keys, comment, constant));
+            };
+            const changed = edit({ find, add });
+            if (changed) {
+                await ctx.saveWorldInfo(book, data, true);
+                ctx.reloadWorldInfoEditor?.(book, false);
+            }
+            return { book, changed };
+        });
+        pendingLoreWrite = write.catch(() => {});
+        return write;
     }
 
     function writeLore(chars, { create }) {
@@ -753,13 +776,15 @@
     function renderLoreSettings(section) {
         const books = loreBooks();
         const book = currentBook();
-        const available = Boolean(stContext()?.loadWorldInfo);
+        const ctx = stContext();
+        const available = typeof ctx?.loadWorldInfo === 'function' && typeof ctx.saveWorldInfo === 'function';
         section.innerHTML = `
             <h3 class="section-label">世界书同步</h3>
             ${available ? `<label class="form-group"><span class="form-label">写入的世界书</span>
                 <select class="form-input" id="lore-book"><option value="">（未选择）</option>
                 ${books.map(name => `<option ${name === book ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select></label>
             <div class="btn-action-row">
+                <button type="button" class="btn-primary" id="btn-sync-roles">同步所有角色</button>
                 <button type="button" class="btn-secondary" id="lore-create">新建并绑定到当前聊天</button>
                 <button type="button" class="btn-secondary" id="lore-write-rule">写入 AI 回写规则</button>
             </div>
@@ -770,21 +795,22 @@
             </details>
             <label class="hint"><input type="checkbox" id="lore-auto" ${loreSettings.auto ? 'checked' : ''}> 数值变化后自动更新已写入的角色条目</label>
             <label class="hint"><input type="checkbox" id="lore-ai" ${loreSettings.readAi ? 'checked' : ''}> 读取 AI 回复里的 &lt;coc6_update&gt; 数值块，写回本地角色</label>
-            <p class="hint">顶部「同步角色」会把全部角色写成常驻条目「${LORE_PREFIX}角色名」。之后工具里扣 HP、SAN 或改档案会自动改写条目；AI 回复里带数值块时，工具会自动读取并同步。</p>`
+            <p class="hint">同步所有角色会读取当前聊天的最新 MVU 档案，并将它们与本地角色写为常驻条目「${LORE_PREFIX}角色名」。同名时使用 MVU 档案。</p>`
             : '<p class="hint">当前环境读不到酒馆的世界书接口。</p>'}
             <p class="hint" id="lore-status" aria-live="polite"></p>
         `;
         if (!available) return;
-        const status = section.querySelector('#lore-status');
         const run = async (button, task) => {
             button.disabled = true;
+            let message;
             try {
-                status.textContent = await task();
+                message = await task();
             } catch (error) {
-                status.textContent = error.message || '世界书写入失败。';
+                message = error.message || '世界书写入失败。';
             } finally {
                 button.disabled = false;
             }
+            section.querySelector('#lore-status').textContent = message;
         };
         section.querySelector('#lore-book').onchange = event => {
             loreSettings.book = event.target.value;
@@ -803,6 +829,12 @@
         };
         section.querySelector('#lore-auto').onchange = event => { loreSettings.auto = event.target.checked; saveLoreSettings(); };
         section.querySelector('#lore-ai').onchange = event => { loreSettings.readAi = event.target.checked; saveLoreSettings(); };
+        section.querySelector('#btn-sync-roles').onclick = event => run(event.currentTarget, async () => {
+            refreshMvu(false);
+            const characters = effectiveCharacters();
+            const { book, changed } = await writeLore(characters, { create: true });
+            return `已同步 ${characters.length} 名角色到世界书「${book}」${changed ? '' : '（内容相同）'}。`;
+        });
         section.querySelector('#lore-write-rule').onclick = event => run(event.currentTarget, async () => {
             const { book: target } = await writeLoreRule();
             if (!loreSettings.readAi) {
@@ -852,8 +884,13 @@
 
     const container = targetDoc.createElement('div');
     container.id = WIDGET_ID;
-    container.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:5200;';
-    targetDoc.body.appendChild(container);
+    if (standalone) {
+        container.dataset.standalone = '';
+        mount.appendChild(container);
+    } else {
+        container.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:5200;';
+        targetDoc.body.appendChild(container);
+    }
     const shadow = container.attachShadow({ mode: 'open' });
     const styleEl = targetDoc.createElement('style');
     shadow.appendChild(styleEl);
@@ -1098,7 +1135,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .ball-size-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 3.2em; align-items: center; gap: 9px; }
 .ball-size-row input[type="range"] { width: 100%; accent-color: var(--accent); }
 .ball-size-row output { text-align: right; color: var(--accent); }
-.edition-sub { padding-inline: 3px; color: var(--text-muted); font-size: 11px; font-weight: 400; line-height: 1.35; }
+.theme-group { display: block; }
+.theme-group > summary { cursor: pointer; color: var(--accent); font-weight: 700; }
+.theme-group[open] > summary { margin-bottom: 8px; }
 @media (max-width: 350px) {
     .panel-body { padding-inline: 10px; }
     .nav-tabs { padding-inline: 5px; }
@@ -1759,9 +1798,10 @@ button.edition-card {
 
 /* 车卡与 HP */
 .creator-attrs { display: grid; gap: 5px; }
-.creator-attr { display: grid; grid-template-columns: 4.4em 4.2em minmax(3.4em, 1fr) 4.8em 33px; align-items: center; gap: 6px; }
+.creator-attr { display: grid; grid-template-columns: 4.4em 4.2em minmax(3.4em, 1fr) 33px; align-items: center; gap: 6px; }
+.creator-attr-custom { grid-template-columns: 4.4em 4.2em minmax(3.4em, 1fr) auto 33px; }
 .creator-attr-name small { display: block; font-size: 10px; color: var(--text-muted); }
-.creator-dice, .creator-x5 { font-size: 11px; color: var(--text-muted); }
+.creator-dice { font-size: 11px; color: var(--text-muted); }
 .creator-attr .form-input { min-height: 30px; padding: 2px 5px; text-align: center; }
 .creator-derived { display: flex; flex-wrap: wrap; gap: 6px; }
 .creator-chip { display: grid; min-width: 4.2em; padding: 4px 9px; border: 1px solid var(--line); border-radius: var(--chip-radius); background: var(--bg-main); text-align: center; }
@@ -1822,11 +1862,32 @@ button.edition-card {
 `;
     const FRAME_CSS = buildFrameCss();
 
+    const PAGE_CSS = `
+:host([data-standalone]) { display: block; font-size: 1rem; }
+:host([data-standalone]) .panel { position: relative; width: 100%; max-height: none; }
+:host([data-standalone]) .panel-header { padding-inline: clamp(12px, 3vw, 28px); cursor: default; touch-action: auto; }
+:host([data-standalone]) .panel .title-name { font-size: clamp(20px, 3vw, 32px); }
+:host([data-standalone]) .panel .creator-btn { width: auto; padding: 0 9px; font: inherit; font-size: .875rem; white-space: nowrap; }
+:host([data-standalone]) .panel .nav-tab { min-height: 42px; font-size: .9rem; }
+:host([data-standalone]) .panel-body { padding: clamp(12px, 3vw, 26px); min-height: 20rem; overflow: visible; }
+:host([data-standalone]) :is(.form-label, .hint, .char-item-info) { font-size: .875rem; }
+:host([data-standalone]) :is(.form-input, .input-field, select) { font-size: 1rem; }
+:host([data-standalone]) .skill-btn .val { flex: none; white-space: nowrap; }
+:host([data-standalone]) .edition-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); }
+@media (min-width: 700px) {
+    :host([data-standalone]) .grid-btn-container { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); }
+}
+@media (max-width: 440px) {
+    :host([data-standalone]) .panel .nav-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    :host([data-standalone]) .title-mark { width: 30px; height: 30px; }
+}
+`;
+
     function updateThemeStyle() {
         container.dataset.design = themeDesigns[state.currentTheme]?.id ?? '';
         container.style.setProperty('--ball-size', state.ballSize + 'px');
         const palette = Object.entries(THEMES[state.currentTheme]).map(([key, value]) => `${key}: ${value};`).join('\n');
-        styleEl.textContent = `:host {${palette}}\n` + BASE_CSS + '\n' + FRAME_CSS;
+        styleEl.textContent = `:host {${palette}}\n` + BASE_CSS + '\n' + FRAME_CSS + (standalone ? PAGE_CSS : '');
     }
     updateThemeStyle();
 
@@ -1838,22 +1899,23 @@ button.edition-card {
     ballEl.title = '点击打开骰盅，按住拖动';
     ballEl.setAttribute('aria-label', '显隐调查员骰盅');
     ballEl.innerHTML = diceIcon;
-    shadow.appendChild(ballEl);
+    if (!standalone) shadow.appendChild(ballEl);
 
     const panelEl = targetDoc.createElement('section');
     panelEl.className = 'panel hidden';
     panelEl.classList.toggle('dark', themeIsDark(state.currentTheme));
     panelEl.setAttribute('aria-label', '调查员骰盅');
     panelEl.innerHTML = `
-        <header class="panel-header" id="drag-header" title="可拖动面板">
+        <header class="panel-header" id="drag-header"${standalone ? '' : ' title="可拖动面板"'}>
             <div class="panel-title">
                 <span class="title-mark">${diceIcon}</span>
                 <div class="title-name">调查员骰盅</div>
             </div>
             <div class="panel-tools">
-                <button type="button" class="close-btn creator-btn" id="btn-open-creator" title="投掷新调查员（COC6 车卡）" aria-label="投掷新调查员"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
-                <button type="button" class="panel-sync-btn" id="btn-sync-roles" title="读取最新楼层的角色变量，并把全部角色写入世界书">同步角色</button>
-                <button type="button" class="close-btn" id="btn-close-panel" title="收起面板" aria-label="收起面板">×</button>
+                ${standalone
+                    ? '<button type="button" class="panel-sync-btn creator-btn" id="btn-open-creator">投掷调查员</button>'
+                    : `<button type="button" class="close-btn creator-btn" id="btn-open-creator" title="投掷新调查员（COC6 车卡）" aria-label="投掷新调查员"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+                <button type="button" class="close-btn" id="btn-close-panel" title="收起面板" aria-label="收起面板">×</button>`}
             </div>
         </header>
         <p id="panel-sync-status" class="panel-sync-status" aria-live="polite" hidden></p>
@@ -1888,6 +1950,7 @@ button.edition-card {
     }
 
     function placeWidgets() {
+        if (standalone) return;
         place(ballEl, positions.get(ballEl) ?? {
             left: targetWin.innerWidth - ballEl.offsetWidth - 14, top: targetWin.innerHeight * .6
         });
@@ -1976,10 +2039,19 @@ button.edition-card {
         setPanelOpen(panelEl.classList.contains('hidden'));
     }
 
-    enableDrag(ballEl, ballEl, togglePanel);
-    enableDrag(panelEl, shadow.getElementById('drag-header'));
-    shadow.getElementById('btn-close-panel').onclick = () => setPanelOpen(false);
-    shadow.getElementById('btn-sync-roles').onclick = () => syncRolePanel();
+    let sizeObserver;
+    if (!standalone) {
+        enableDrag(ballEl, ballEl, togglePanel);
+        enableDrag(panelEl, shadow.getElementById('drag-header'));
+        shadow.getElementById('btn-close-panel').onclick = () => setPanelOpen(false);
+        sizeObserver = new targetWin.ResizeObserver(() => {
+            if (!panelEl.classList.contains('dragging')) placeWidgets();
+        });
+        sizeObserver.observe(panelEl);
+        targetWin.addEventListener('resize', placeWidgets, { signal: listeners.signal });
+        updateBallVisibility();
+        setPanelOpen(false);
+    }
     shadow.getElementById('btn-open-creator').onclick = () => {
         state.currentTab = 'create';
         state.editingChar = null;
@@ -1987,13 +2059,6 @@ button.edition-card {
         if (panelEl.classList.contains('hidden')) setPanelOpen(true);
         renderTabContent(true);
     };
-    const sizeObserver = new targetWin.ResizeObserver(() => {
-        if (!panelEl.classList.contains('dragging')) placeWidgets();
-    });
-    sizeObserver.observe(panelEl);
-    targetWin.addEventListener('resize', placeWidgets, { signal: listeners.signal });
-    updateBallVisibility();
-    setPanelOpen(false);
 
     const navTabs = shadow.querySelectorAll('.nav-tab');
     navTabs.forEach(tab => {
@@ -2226,7 +2291,8 @@ button.edition-card {
                 const { name, type } = button.dataset;
                 const selected = characters.filter(char => selection.has(char.id));
                 const groups = Array.from({ length: count }, () => selected.map(char => {
-                    const value = Object.hasOwn(char[type], name) ? char[type][name] : undefined;
+                    const stat = Object.hasOwn(char[type], name) ? char[type][name] : undefined;
+                    const value = type === 'attrs' ? attributeCheckTarget(char, name, stat) : stat;
                     return char.mvu && numericStat(value) === null
                         ? { name: char.name, level: '未录入', badgeClass: '' }
                         : { name: char.name, ...rollCoc6(value) };
@@ -2279,8 +2345,8 @@ button.edition-card {
             ${details}
             <div class="btn-action-row">
                 ${san && san.before !== san.after ? `<button type="button" class="btn-primary" id="btn-apply-san" ${applyEnabled ? '' : 'disabled'}>${san.applied ? '已扣减 SAN' : '扣减 SAN'}</button>` : ''}
-                <button type="button" class="${san ? 'btn-secondary' : 'btn-primary'}" id="btn-fill-input">填入输入框</button>
-                <button type="button" class="btn-secondary" id="btn-copy-result">复制结果</button>
+                ${standalone ? '' : `<button type="button" class="${san ? 'btn-secondary' : 'btn-primary'}" id="btn-fill-input">填入输入框</button>`}
+                <button type="button" class="${standalone && !san ? 'btn-primary' : 'btn-secondary'}" id="btn-copy-result">复制结果</button>
             </div>
             ${san ? `<p class="hint" id="san-status" ${sanStatus ? '' : 'hidden'}>${escapeHtml(sanStatus)}</p>` : ''}
             <p class="result-error" hidden></p>
@@ -2299,18 +2365,21 @@ button.edition-card {
         };
         const status = area.querySelector('.result-error');
         const copy = area.querySelector('#btn-copy-result');
-        area.querySelector('#btn-fill-input').onclick = () => {
-            const input = targetDoc.getElementById('send_textarea');
-            if (!input) {
-                status.textContent = '找不到酒馆聊天输入框，请先打开聊天或复制结果。';
-                status.hidden = false;
-                return;
-            }
-            input.value = result.text;
-            input.dispatchEvent(new targetWin.Event('input', { bubbles: true }));
-            setPanelOpen(false);
-            input.focus();
-        };
+        if (!standalone) {
+            area.querySelector('#btn-fill-input').onclick = () => {
+                const input = targetDoc.getElementById('send_textarea');
+                if (!input) {
+                    status.textContent = '找不到酒馆聊天输入框，请先打开聊天或复制结果。';
+                    status.hidden = false;
+                    return;
+                }
+                const separator = input.value && !input.value.endsWith('\n') ? '\n' : '';
+                input.value += separator + result.text;
+                input.dispatchEvent(new targetWin.Event('input', { bubbles: true }));
+                setPanelOpen(false);
+                input.focus();
+            };
+        }
         copy.onclick = async () => {
             try {
                 await targetWin.navigator.clipboard.writeText(result.text);
@@ -2323,19 +2392,20 @@ button.edition-card {
         };
         if (reveal) {
             placeWidgets();
-            container.scrollTop = container.scrollHeight;
+            if (standalone) area.scrollIntoView({ block: 'nearest' });
+            else container.scrollTop = container.scrollHeight;
         }
     }
 
 
-    const opposedDraft = { mode: 'resistance', scale: 'native', nameA: '', nameB: '', valueA: '10', valueB: '10' };
+    const opposedDraft = { mode: 'resistance', nameA: '', nameB: '', valueA: '10', valueB: '10' };
     const battleDraft = { attackName: '攻击', attack: '50', defenseType: 'none', defense: '25', damage: '' };
 
     function renderOpposedTab(container) {
         const skillMode = opposedDraft.mode === 'skills';
         const presets = effectiveCharacters().flatMap(char => Object.entries(skillMode ? char.skills : char.attrs)
             .filter(([, value]) => Number.isFinite(Number(value)))
-            .map(([name, value]) => ({ char: char.name, name, value: statValue(value) })));
+            .map(([name, value]) => ({ char: char.name, name, value: statValue(skillMode ? value : nativeAttributeValue(char, name, value)) })));
         const options = presets.map((item, index) =>
             `<option value="${index}">${escapeHtml(item.char)} · ${escapeHtml(item.name)} (${item.value})</option>`).join('');
 
@@ -2357,23 +2427,17 @@ button.edition-card {
         container.innerHTML = `
             <form id="opposed-form" class="entry-form">
                 <div class="field-grid">
-                    <label class="form-group ${skillMode ? 'full' : ''}"><span class="form-label">检定方式</span>
+                    <label class="form-group full"><span class="form-label">检定方式</span>
                         <select class="form-input" name="mode">
                             <option value="resistance">六版阻力表</option>
                             <option value="skills" ${skillMode ? 'selected' : ''}>技能对掷（房规）</option>
-                        </select>
-                    </label>
-                    <label class="form-group" ${skillMode ? 'hidden' : ''}><span class="form-label">属性刻度</span>
-                        <select class="form-input" name="scale">
-                            <option value="native">六版原值</option>
-                            <option value="scaled" ${opposedDraft.scale === 'scaled' ? 'selected' : ''}>百分制（×5）</option>
                         </select>
                     </label>
                 </div>
                 <div class="field-grid">${side('A', '主动方')}${side('B', '被动方')}</div>
                 <p class="hint">${skillMode
                     ? '双方各掷一次，比较成功等级。同级成功时比较技能值，再比骰点（越低越好）。双方失败则无人胜出。'
-                    : '主动方掷 1D100。成功率为 50% ＋ 5 ×（主动属性 − 被动属性）。从旧档案带入 50、65 等属性时可选百分制。'}</p>
+                    : '填写六版属性原值。主动方掷 1D100，成功率为 50% ＋ 5 ×（主动属性 − 被动属性）。'}</p>
                 <button class="btn-primary" type="submit">投掷对抗</button>
             </form>
             <div id="roll-result-area" aria-live="polite"></div>
@@ -2409,8 +2473,7 @@ button.edition-card {
                 showSingleResult(`【技能对掷】${verdict}\n${a.name} · ${describeCheck(first)}\n${b.name} · ${describeCheck(second)}`, container, '技能对掷');
                 return;
             }
-            const multiplier = form.elements.scale.value === 'scaled' ? 1 : 5;
-            const chance = Math.max(0, Math.min(100, 50 + (a.value - b.value) * multiplier));
+            const chance = Math.max(0, Math.min(100, 50 + (a.value - b.value) * 5));
             const roll = chance > 0 && chance < 100 ? rollDie(100) : null;
             const success = roll === null ? chance === 100 : roll <= chance;
             showSingleResult(`【阻力表对抗】${a.name} ${a.value} vs ${b.name} ${b.value}\n成功率 ${chance}% · ${roll === null ? '自动' : `1D100 = ${roll} · `}${success ? '主动方成功' : '主动方失败'}`, container, '阻力表对抗');
@@ -2422,11 +2485,15 @@ button.edition-card {
         return `1D100 = ${result.roll} / ${result.target}【${result.level}】`;
     }
 
+    function characterDex(char) {
+        const value = numericStat(char?.attrs['敏捷'] ?? char?.attrs.DEX);
+        return nativeAttributeValue(char, '敏捷', value);
+    }
+
     function orderedCombatants() {
         const live = new Map(effectiveCharacters().filter(char => char.mvu).map(char => [char.id, char]));
         return state.combat.roster.map(entry => {
-            const char = live.get(entry.characterId);
-            const current = numericStat(char?.attrs['敏捷'] ?? char?.attrs.DEX);
+            const current = characterDex(live.get(entry.characterId));
             return current === null ? entry : { ...entry, dex: current };
         }).sort((a, b) => b.dex - a.dex);
     }
@@ -2528,7 +2595,7 @@ button.edition-card {
         rosterForm.elements.character.onchange = () => {
             const char = effectiveCharacters().find(entry => entry.id === rosterForm.elements.character.value);
             rosterForm.elements.combatName.value = char?.name ?? '';
-            rosterForm.elements.dex.value = char?.attrs['敏捷'] ?? char?.attrs.DEX ?? '';
+            rosterForm.elements.dex.value = characterDex(char) ?? '';
         };
         rosterForm.onsubmit = event => {
             event.preventDefault();
@@ -2541,7 +2608,7 @@ button.edition-card {
             const dex = rosterForm.elements.dex.valueAsNumber;
             const characterId = rosterForm.elements.character.value;
             const chosen = effectiveCharacters().find(char => char.id === characterId);
-            const bound = chosen?.mvu && chosen.name === name && numericStat(chosen.attrs['敏捷'] ?? chosen.attrs.DEX) === dex;
+            const bound = chosen?.mvu && chosen.name === name && characterDex(chosen) === dex;
             rosterForm.reset();
             combat.roster.push({ name, dex, characterId: bound ? characterId : null, id: 'combat_' + Date.now() + '_' + Math.random().toString(36).slice(2) });
             saveCombat();
@@ -2634,7 +2701,7 @@ button.edition-card {
             <div class="split">
                 <h3 class="section-label">调查员档案（${characters.length}）</h3>
                 <div class="btn-action-row">
-                    <button type="button" class="btn-secondary" id="ai-import-open">从 AI 楼层导入</button>
+                    ${standalone ? '' : '<button type="button" class="btn-secondary" id="ai-import-open">从 AI 楼层导入</button>'}
                     <button type="button" class="btn-primary" id="btn-add-new-char">新增调查员</button>
                 </div>
             </div>
@@ -2650,25 +2717,27 @@ button.edition-card {
                         <button type="button" class="btn-icon" data-hp="${escapeHtml(char.id)}" data-delta="1" aria-label="${escapeHtml(char.name)} HP 加 1">+</button></div>` : ''}
                 </div>
                 <div class="char-actions">
-                    <button type="button" class="btn-secondary" data-lore="${escapeHtml(char.id)}" title="写入或更新世界书条目">世界书</button>
+                    ${standalone ? '' : `<button type="button" class="btn-secondary" data-lore="${escapeHtml(char.id)}" title="写入或更新世界书条目">世界书</button>`}
                     <button type="button" class="btn-secondary" data-edit="${escapeHtml(char.id)}">编辑</button>
                     ${!char.mvu && snapshot ? `<button type="button" class="btn-secondary" data-promote="${escapeHtml(char.id)}">写入 MVU</button>` : ''}
                     ${!char.mvu ? `<button type="button" class="btn-icon del" data-delete="${escapeHtml(char.id)}" aria-label="删除 ${escapeHtml(char.name)}" ${state.characters.length === 1 ? 'disabled' : ''}>×</button>` : ''}
                 </div>
             </div>`).join('')}</div>
         `;
-        container.querySelector('#ai-import-open').onclick = () => {
+        container.querySelector('#ai-import-open')?.addEventListener('click', () => {
             state.importingCharacters = true;
             renderTabContent(true);
-        };
+        });
         container.querySelector('#btn-add-new-char').onclick = () => {
             const current = refreshMvu(false);
+            const base = current ? 50 : 10;
             state.editingChar = {
                 id: 'char_' + Date.now(),
                 name: '新调查员',
                 floor: current?.floor,
-                attrs: { '力量': 50, '敏捷': 50, '意志': 50, '体质': 50, '外貌': 50, '体型': 50, '智力': 50, '教育': 50, '理智': 50, '幸运': 50 },
-                skills: { '侦查': 25, '聆听': 25, '图书馆使用': 25, '说服': 15, '心理学': 10, '闪避': 25, '格斗': 25 }
+                attrs: { '力量': base, '敏捷': base, '意志': base, '体质': base, '外貌': base, '体型': base, '智力': base, '教育': base, '理智': 50, '幸运': 50 },
+                skills: { '侦查': 25, '聆听': 25, '图书馆使用': 25, '说服': 15, '心理学': 10, '闪避': 25, '格斗': 25 },
+                info: current ? undefined : { '属性刻度': '六版原值' }
             };
             renderTabContent(true);
         };
@@ -2873,11 +2942,11 @@ button.edition-card {
 
     function renderSettingsTab(container) {
         container.innerHTML = `
-            ${themeGroups.map(([group, label]) => `<section class="section-card">
-                <h3 class="section-label">${label}</h3>
+            ${themeGroups.map(([group, label]) => `<details class="section-card theme-group">
+                <summary>${label}</summary>
                 <div class="edition-grid">${themeDesignCards(group)}</div>
-            </section>`).join('')}
-            <section class="section-card">
+            </details>`).join('')}
+            ${standalone ? '' : `<section class="section-card">
                 <h3 class="section-label">悬浮球与位置</h3>
                 <p class="hint">拖动悬浮球或面板标题栏即可移动，位置会自动记住。输入框左侧魔棒菜单里的「跑团骰盅」也能打开面板。</p>
                 <label class="ball-size-row"><span>悬浮球大小</span>
@@ -2889,7 +2958,7 @@ button.edition-card {
                     <button type="button" class="btn-secondary" id="btn-reset-position">重置位置</button>
                 </div>
             </section>
-            <section class="section-card" id="lore-settings"></section>
+            <section class="section-card" id="lore-settings"></section>`}
             <section class="section-card">
                 <h3 class="section-label">本地角色备份</h3>
                 <div class="btn-action-row">
@@ -2897,41 +2966,47 @@ button.edition-card {
                     <button type="button" class="btn-secondary" id="btn-import-data">导入角色 JSON</button>
                     <input type="file" id="file-import-input" accept=".json,application/json" hidden>
                 </div>
+                <p class="hint">导入会把文件里的角色追加到当前档案。同名角色会加上编号。</p>
                 <p class="hint" aria-live="polite" id="import-status"></p>
             </section>
             <p class="hint">当前房规：1–5 大成功，96–100 大失败，目标值一半以内为困难成功。技能对掷和战斗检定沿用这套投骰等级。</p>
         `;
-        container.querySelectorAll('[data-theme]').forEach(button => {
+        const themeButtons = container.querySelectorAll('[data-theme]');
+        themeButtons.forEach(button => {
             button.onclick = () => {
-                const scrollTop = container.scrollTop;
                 state.currentTheme = button.dataset.theme;
                 storeValue('coc_dice_theme', state.currentTheme);
                 panelEl.classList.toggle('dark', themeIsDark(state.currentTheme));
                 updateThemeStyle();
-                renderSettingsTab(container);
-                container.scrollTop = scrollTop;
+                themeButtons.forEach(card => {
+                    const active = card === button;
+                    card.classList.toggle('active', active);
+                    card.setAttribute('aria-pressed', String(active));
+                });
             };
         });
-        renderLoreSettings(container.querySelector('#lore-settings'));
-        const ballSize = container.querySelector('#ball-size');
-        ballSize.oninput = () => {
-            state.ballSize = Number(ballSize.value);
-            container.querySelector('#ball-size-value').textContent = state.ballSize + 'px';
-            updateThemeStyle();
-            placeWidgets();
-        };
-        ballSize.onchange = () => storeValue('coc_dice_ball_size', String(state.ballSize));
-        container.querySelector('#btn-toggle-ball').onclick = () => {
-            state.showBall = !state.showBall;
-            storeValue('coc_dice_show_ball', String(state.showBall));
-            updateBallVisibility();
-            renderSettingsTab(container);
-        };
-        container.querySelector('#btn-reset-position').onclick = () => {
-            positions.clear();
-            for (const key of positionKeys.values()) storeValue(key, 'null');
-            placeWidgets();
-        };
+        if (!standalone) {
+            renderLoreSettings(container.querySelector('#lore-settings'));
+            const ballSize = container.querySelector('#ball-size');
+            ballSize.oninput = () => {
+                state.ballSize = Number(ballSize.value);
+                container.querySelector('#ball-size-value').textContent = state.ballSize + 'px';
+                updateThemeStyle();
+                placeWidgets();
+            };
+            ballSize.onchange = () => storeValue('coc_dice_ball_size', String(state.ballSize));
+            container.querySelector('#btn-toggle-ball').onclick = event => {
+                state.showBall = !state.showBall;
+                storeValue('coc_dice_show_ball', String(state.showBall));
+                updateBallVisibility();
+                event.currentTarget.textContent = state.showBall ? '隐藏悬浮球' : '显示悬浮球';
+            };
+            container.querySelector('#btn-reset-position').onclick = () => {
+                positions.clear();
+                for (const key of positionKeys.values()) storeValue(key, 'null');
+                placeWidgets();
+            };
+        }
         container.querySelector('#btn-export-data').onclick = () => {
             const anchor = targetDoc.createElement('a');
             const date = new Date().toLocaleDateString('sv-SE');
@@ -2959,12 +3034,28 @@ button.edition-card {
                 status.textContent = '角色格式无效。请使用本面板导出的角色 JSON。';
                 return;
             }
-            if (!targetWin.confirm(`用导入的 ${characters.length} 名角色替换当前角色档案？`)) return;
-            state.characters = characters;
-            state.selectedCharIds = [characters[0].id];
-            state.editingChar = null;
-            saveCharacters();
-            status.textContent = `已导入 ${characters.length} 名角色。`;
+            refreshMvu(false);
+            const existing = [...state.characters, ...effectiveCharacters().filter(char => char.mvu)];
+            const ids = new Set(existing.map(char => char.id));
+            const names = new Set(existing.map(char => char.name));
+            const added = characters.map(char => {
+                let { id, name } = char;
+                for (let index = 2; ids.has(id); index++) id = `${char.id}_${index}`;
+                for (let index = 2; names.has(name); index++) {
+                    const suffix = `（${index}）`;
+                    name = char.name.slice(0, 80 - suffix.length) + suffix;
+                }
+                ids.add(id);
+                names.add(name);
+                return { ...char, id, name };
+            });
+            const updated = [...state.characters, ...added];
+            if (!storeValue('coc_dice_characters', JSON.stringify(updated))) {
+                status.textContent = '导入失败，无法写入本地存储。';
+                return;
+            }
+            state.characters = updated;
+            status.textContent = `已追加 ${added.length} 名角色，本地档案共 ${updated.length} 名。`;
         };
     }
 
@@ -3234,13 +3325,13 @@ button.edition-card {
     }
 
     function readMvuSnapshot() {
-        if (typeof Mvu === 'undefined' || typeof Mvu.getMvuData !== 'function') return null;
+        if (typeof runtime.Mvu === 'undefined' || typeof runtime.Mvu.getMvuData !== 'function') return null;
         const head = currentFloor();
         if (!head) return null;
 
         function readAt(id, swipe) {
             const options = { type: 'message', message_id: id };
-            const data = Mvu.getMvuData(options);
+            const data = runtime.Mvu.getMvuData(options);
             const roles = data?.stat_data?.角色;
             if (!roles || typeof roles !== 'object' || Array.isArray(roles)) return null;
             const entries = Object.entries(roles).filter(([, role]) => role && typeof role === 'object' && !Array.isArray(role));
@@ -3275,8 +3366,6 @@ button.edition-card {
         const changed = signature !== mvuState.signature;
         mvuState.snapshot = snapshot;
         mvuState.signature = signature;
-        const status = shadow.getElementById('panel-sync-status');
-        if (changed && status && !status.hidden) status.textContent = formatMvuSyncStatus(snapshot);
         if (changed && redraw && !panelEl.classList.contains('hidden')) {
             const busyEditing = state.currentTab === 'chars' && (state.editingChar || state.importingCharacters);
             if (!busyEditing && state.currentTab !== 'settings' && state.currentTab !== 'create') renderTabContent();
@@ -3317,8 +3406,8 @@ button.edition-card {
 
     function latestMvuForWrite(floor) {
         if (mvuState.busy) throw new Error('正在写入 MVU，请稍候。');
-        if (typeof Mvu === 'undefined' || typeof Mvu.replaceMvuData !== 'function') throw new Error('MVU 当前不可写入。');
-        if (Mvu.isDuringExtraAnalysis?.()) throw new Error('MVU 正在解析当前楼层，请稍后重试。');
+        if (typeof runtime.Mvu === 'undefined' || typeof runtime.Mvu.replaceMvuData !== 'function') throw new Error('MVU 当前不可写入。');
+        if (runtime.Mvu.isDuringExtraAnalysis?.()) throw new Error('MVU 正在解析当前楼层，请稍后重试。');
         const latest = readMvuSnapshot();
         if (!sameFloor(latest?.floor, floor)) throw new Error('聊天楼层或分支已切换，请刷新后重新操作。');
         return latest;
@@ -3327,7 +3416,7 @@ button.edition-card {
     async function replaceMvuSnapshot(latest, updated) {
         mvuState.busy = true;
         try {
-            await Mvu.replaceMvuData(updated, latest.options);
+            await runtime.Mvu.replaceMvuData(updated, latest.options);
         } finally {
             mvuState.busy = false;
             refreshMvu(false);
@@ -3341,7 +3430,7 @@ button.edition-card {
         for (const { char, before, mergeSkills } of changes) {
             if (!safeCharacterName(char.name)) throw new Error('请输入有效的角色名。');
             if (mvuProfileSignature(latest, char.name) !== before) {
-                throw new Error(`「${char.name}」的数据已变化，请同步角色后重新操作。`);
+                throw new Error(`「${char.name}」的数据已变化，请刷新角色列表后重新操作。`);
             }
             const previous = Object.hasOwn(roles, char.name) ? roles[char.name] : {};
             const attrs = { ...previous.属性 };
@@ -3359,39 +3448,12 @@ button.edition-card {
                 } else {
                     const code = Object.keys(attributesFromMvu).find(name => attributesFromMvu[name] === key);
                     const attr = code && !Object.hasOwn(attrs, key) ? code : key;
-                    Object.defineProperty(attrs, attr, { value, enumerable: true, writable: true, configurable: true });
+                    Object.defineProperty(attrs, attr, { value: attributeCheckTarget(char, key, value), enumerable: true, writable: true, configurable: true });
                 }
             }
             Object.defineProperty(roles, char.name, { value: role, enumerable: true, writable: true, configurable: true });
         }
         await replaceMvuSnapshot(latest, updated);
-    }
-
-    function formatMvuSyncStatus(snapshot) {
-        return snapshot
-            ? `已从第 ${snapshot.floor.id} 楼同步 ${Object.keys(snapshot.roles).length} 名角色。`
-            : '当前聊天没有可用的 MVU 角色表。';
-    }
-
-    async function syncRolePanel() {
-        const snapshot = refreshMvu(false);
-        mvuState.notice = snapshot ? formatMvuSyncStatus(snapshot) : '';
-        const status = shadow.getElementById('panel-sync-status');
-        const button = shadow.getElementById('btn-sync-roles');
-        button.disabled = true;
-        let lore;
-        try {
-            const { book, changed } = await writeLore(effectiveCharacters(), { create: true });
-            lore = `已把 ${effectiveCharacters().length} 名角色写入世界书「${book}」${changed ? '' : '（内容没有变化）'}。`;
-        } catch (error) {
-            lore = error.message || '写入世界书失败。';
-        } finally {
-            button.disabled = false;
-        }
-        status.textContent = [mvuState.notice, lore].filter(Boolean).join(' ');
-        status.hidden = false;
-        const editing = state.currentTab === 'chars' && (state.editingChar || state.importingCharacters);
-        if (!editing) renderTabContent();
     }
 
     function applyDerivedMvuState(name, role, field) {
@@ -3411,7 +3473,7 @@ button.edition-card {
 
     async function writeMvuField(floor, name, field, before, amount) {
         const latest = latestMvuForWrite(floor);
-        if (!Object.hasOwn(latest.roles, name)) throw new Error('当前角色已不存在，请同步角色。');
+        if (!Object.hasOwn(latest.roles, name)) throw new Error('当前角色已不存在，请刷新角色列表。');
         const role = latest.roles[name];
         if (numericStat(role[field.key]) !== before) throw new Error('变量已经变化，请刷新或重新检定。');
 
@@ -3454,13 +3516,13 @@ button.edition-card {
             }
         }
         const whenReady = async () => {
-            if (typeof Mvu === 'undefined' && typeof waitGlobalInitialized === 'function') {
+            if (typeof runtime.Mvu === 'undefined' && typeof waitGlobalInitialized === 'function') {
                 await waitGlobalInitialized('Mvu');
             }
-            if (listeners.signal.aborted || typeof Mvu === 'undefined') return;
-            listen(Mvu.events?.VARIABLE_INITIALIZED);
-            listen(Mvu.events?.VARIABLE_UPDATE_ENDED);
-            listen(Mvu.events?.BEFORE_MESSAGE_UPDATE);
+            if (listeners.signal.aborted || typeof runtime.Mvu === 'undefined') return;
+            listen(runtime.Mvu.events?.VARIABLE_INITIALIZED);
+            listen(runtime.Mvu.events?.VARIABLE_UPDATE_ENDED);
+            listen(runtime.Mvu.events?.BEFORE_MESSAGE_UPDATE);
             refreshMvu();
         };
         whenReady().catch(error => console.warn('调查员骰盅：MVU 初始化失败。', error));
@@ -3708,7 +3770,7 @@ button.edition-card {
     }
 
 
-    const removeLauncher = mountComposerLauncher();
+    const removeLauncher = standalone ? null : mountComposerLauncher();
     if (typeof getScriptButtons === 'function' && typeof replaceScriptButtons === 'function') {
         const buttons = getScriptButtons();
         const retained = buttons.filter(button => button.name !== '显隐跑团面板' && button.name !== '跑团');
@@ -3716,13 +3778,28 @@ button.edition-card {
     }
     container.disposeCocDice = () => {
         listeners.abort();
-        sizeObserver.disconnect();
+        sizeObserver?.disconnect();
         targetWin.clearTimeout(mvuState.job);
         for (const subscription of mvuState.subscriptions) subscription?.stop?.();
-        removeLauncher();
+        removeLauncher?.();
         window.removeEventListener('pagehide', container.disposeCocDice);
         container.remove();
     };
-    window.addEventListener('pagehide', container.disposeCocDice, { once: true });
-    bindMvuSync();
-})();
+    if (standalone) setPanelOpen(true);
+    else {
+        window.addEventListener('pagehide', container.disposeCocDice, { once: true });
+        bindMvuSync();
+    }
+}
+
+if (!window.parent[Symbol.for("tavern-coc6-toolkit/native-extension")]) mountDice({
+    get Mvu() { return typeof Mvu === 'undefined' ? undefined : Mvu; },
+    getChatMessages: typeof getChatMessages === 'undefined' ? undefined : getChatMessages,
+    getLastMessageId: typeof getLastMessageId === 'undefined' ? undefined : getLastMessageId,
+    eventOn: typeof eventOn === 'undefined' ? undefined : eventOn,
+    waitGlobalInitialized: typeof waitGlobalInitialized === 'undefined' ? undefined : waitGlobalInitialized,
+    tavern_events: typeof tavern_events === 'undefined' ? undefined : tavern_events,
+    SillyTavern: typeof SillyTavern === 'undefined' ? undefined : SillyTavern,
+    getScriptButtons: typeof getScriptButtons === 'undefined' ? undefined : getScriptButtons,
+    replaceScriptButtons: typeof replaceScriptButtons === 'undefined' ? undefined : replaceScriptButtons,
+});
