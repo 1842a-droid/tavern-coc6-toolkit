@@ -279,6 +279,9 @@ function mountDice(runtime, { mount = null } = {}) {
         characterNotice: '',
         expression: '1d100',
         rollCount: 1,
+        edition: localStorage.getItem('coc_dice_rules_edition') === '7' ? '7' : '6',
+        checkDifficulty: 1,
+        checkModifier: 0,
         results: {},
         combat: loadCombat()
     };
@@ -286,16 +289,16 @@ function mountDice(runtime, { mount = null } = {}) {
     if (!Object.hasOwn(THEMES, state.currentTheme)) state.currentTheme = '档案';
     state.selectedCharIds = [state.characters[0].id];
 
-    // ===== COC6 车卡 =====
-    const coc6Attributes = [
+    // ===== 调查员车卡 =====
+    const baseAttributes = [
         { key: 'STR', name: '力量', dice: '3d6' }, { key: 'CON', name: '体质', dice: '3d6' },
         { key: 'POW', name: '意志', dice: '3d6' }, { key: 'DEX', name: '敏捷', dice: '3d6' },
-        { key: 'APP', name: '外貌', dice: '3d6' }, { key: 'SIZ', name: '体型', dice: '3d6' },
+        { key: 'APP', name: '外貌', dice: '3d6' }, { key: 'SIZ', name: '体型', dice: '2d6+6' },
         { key: 'INT', name: '智力', dice: '2d6+6' }, { key: 'EDU', name: '教育', dice: '3d6+3' }
     ];
 
     function isBaseAttribute(name) {
-        return coc6Attributes.some(attr => attr.name === name || attr.key === name);
+        return baseAttributes.some(attr => attr.name === name || attr.key === name);
     }
 
     function usesNativeAttributes(char) {
@@ -306,10 +309,10 @@ function mountDice(runtime, { mount = null } = {}) {
         return usesNativeAttributes(char) && isBaseAttribute(name) && numericStat(value) !== null ? Number(value) * 5 : value;
     }
 
-    function nativeAttributeValue(char, name, value) {
-        // 旧档案和 MVU 可能是百分属性，带入阻力表和行动顺序时换回六版点数。
-        const legacyScale = char?.info?.['原始属性'] || value > 21;
-        return !usesNativeAttributes(char) && isBaseAttribute(name) && legacyScale && value !== null ? Math.round(value / 5) : value;
+    function attributePoints(char, name, value) {
+        // 无刻度标记的旧档案和 MVU 沿用原来的判断方式。
+        const percentile = char?.info?.['属性刻度'] === '七版百分值' || char?.info?.['原始属性'] || value > 21;
+        return value !== null && isBaseAttribute(name) && !usesNativeAttributes(char) && percentile ? value / 5 : value;
     }
     const coc6Skills = {
         '会计': 10, '人类学': 1, '考古学': 1, '艺术': 5, '天文学': 1, '议价': 5, '生物学': 1, '化学': 1,
@@ -336,41 +339,70 @@ function mountDice(runtime, { mount = null } = {}) {
         '考古学家': ['考古学', '人类学', '历史', '图书馆使用', '导航', '外语', '侦查', '攀爬'],
         '自定义': []
     };
-    const creator = { draft: null, filter: 'mine', notice: '' };
+    const coc7Skills = {
+        '会计': 5, '人类学': 1, '估价': 5, '考古学': 1, '艺术': 5, '取悦': 15, '攀爬': 20, '信用评级': 0,
+        '克苏鲁神话': 0, '乔装': 5, '闪避': 'DEX/2', '汽车驾驶': 20, '电气维修': 10, '话术': 5, '格斗': 25,
+        '手枪': 20, '步枪/霰弹枪': 25, '冲锋枪': 15, '机枪': 10, '急救': 30, '历史': 5, '恐吓': 15,
+        '跳跃': 20, '法律': 5, '图书馆使用': 20, '聆听': 20, '锁匠': 1, '机械维修': 10, '医学': 1,
+        '博物学': 10, '导航': 10, '神秘学': 5, '操作重型机械': 1, '外语': 1, '母语': 'EDU',
+        '说服': 10, '驾驶': 1, '精神分析': 1, '心理学': 10, '骑术': 5, '科学': 1, '妙手': 10,
+        '侦查': 25, '潜行': 20, '生存': 10, '游泳': 20, '投掷': 20, '追踪': 10
+    };
+    const creator = { drafts: {}, filter: 'mine', notice: '' };
 
     // 支持 3d6、2d6+6、3d6*5 这类写法。
     function rollFormula(formula) {
         const match = /^(.*?)(?:\s*[*×xX]\s*(\d+))?$/.exec(String(formula).trim());
-        const parsed = match && parseDiceExpression(match[1]);
+        const expression = match?.[1].trim().replace(/^\((.+)\)$/, '$1');
+        const parsed = expression && parseDiceExpression(expression);
         if (!parsed) return null;
         const result = rollExpression(parsed);
         const times = Number(match[2] || 1);
-        return { total: result.total * times, text: describeExpression(result) + (times > 1 ? ` ×${times}` : '') };
+        const total = result.total * times;
+        return { total, text: times === 1 ? describeExpression(result) : `${formula} = (${result.detail}) × ${times} = ${total}` };
     }
 
     function newCreatorDraft() {
-        const attrs = Object.fromEntries(coc6Attributes.map(({ key, dice }) => [key, { dice, value: rollFormula(dice).total }]));
-        return { name: '', occupation: '', attrs, custom: [], extraSkills: {}, alloc: {}, log: [] };
+        const edition = state.edition;
+        const attrs = Object.fromEntries(baseAttributes.map(({ key, dice }) => {
+            const formula = edition === '6' ? dice : ['SIZ', 'INT', 'EDU'].includes(key) ? '(2d6+6)*5' : '3d6*5';
+            return [key, { dice: formula, value: rollFormula(formula).total }];
+        }));
+        if (edition === '7') attrs.Luck = { dice: '3d6*5', value: rollFormula('3d6*5').total };
+        return { edition, name: '', occupation: '', age: 25, occupationPoints: null, attrs, custom: [], extraSkills: {}, alloc: {}, log: [] };
     }
 
     function creatorDerived(draft) {
         const v = key => draft.attrs[key].value;
         const strSiz = v('STR') + v('SIZ');
+        const sanMax = Math.max(0, 99 - skillTotal(draft, '克苏鲁神话'));
+        if (draft.edition === '7') {
+            const build = strSiz <= 64 ? -2 : strSiz <= 84 ? -1 : strSiz <= 124 ? 0 : strSiz <= 164 ? 1
+                : 2 + Math.ceil(Math.max(0, strSiz - 204) / 80);
+            const db = ['-2', '-1', '0', '+1D4'][build + 2] ?? `+${build - 1}D6`;
+            const move = v('STR') < v('SIZ') && v('DEX') < v('SIZ') ? 7 : v('STR') > v('SIZ') && v('DEX') > v('SIZ') ? 9 : 8;
+            return {
+                HP: Math.floor((v('CON') + v('SIZ')) / 10), MP: Math.floor(v('POW') / 5), SAN: Math.min(sanMax, v('POW')), SANMax: sanMax,
+                luck: v('Luck'), db, build, move: move - Math.max(0, Math.floor(draft.age / 10) - 3),
+                occPoints: draft.occupationPoints ?? v('EDU') * 4, intPoints: v('INT') * 2
+            };
+        }
         const db = strSiz <= 12 ? '-1D6' : strSiz <= 16 ? '-1D4' : strSiz <= 24 ? '0' : strSiz <= 32 ? '+1D4' : strSiz <= 40 ? '+1D6'
             : '+' + (Math.ceil((strSiz - 40) / 16) + 1) + 'D6';
-        const mythos = skillTotal(draft, '克苏鲁神话');
         return {
-            HP: Math.ceil((v('CON') + v('SIZ')) / 2), MP: v('POW'), SAN: Math.min(99 - mythos, v('POW') * 5), SANMax: 99 - mythos,
+            HP: Math.ceil((v('CON') + v('SIZ')) / 2), MP: v('POW'), SAN: Math.min(sanMax, v('POW') * 5), SANMax: sanMax,
             luck: Math.min(99, v('POW') * 5), idea: Math.min(99, v('INT') * 5), know: Math.min(99, v('EDU') * 5), db,
             occPoints: v('EDU') * 20, intPoints: v('INT') * 10
         };
     }
 
     function skillBase(draft, name) {
-        const base = Object.hasOwn(draft.extraSkills, name) ? draft.extraSkills[name] : coc6Skills[name];
+        const skills = draft.edition === '7' ? coc7Skills : coc6Skills;
+        const base = Object.hasOwn(draft.extraSkills, name) ? draft.extraSkills[name] : skills[name];
         if (typeof base === 'number') return base;
-        const [key, times] = String(base).split('*');
-        return Math.min(99, (draft.attrs[key]?.value ?? 0) * Number(times));
+        if (base === 'DEX/2') return Math.floor(draft.attrs.DEX.value / 2);
+        const [key, times = '1'] = base.split('*');
+        return Math.min(99, draft.attrs[key].value * Number(times));
     }
 
     function skillTotal(draft, name) {
@@ -383,26 +415,30 @@ function mountDice(runtime, { mount = null } = {}) {
     }
 
     function renderCreatorTab(container) {
-        const draft = creator.draft ??= newCreatorDraft();
-        const names = [...Object.keys(coc6Skills), ...Object.keys(draft.extraSkills)];
-        const common = ['侦查', '聆听', '图书馆使用', '闪避', '心理学', '说服', '话术', '急救', '潜行', '躲藏', '母语', '克苏鲁神话'];
+        const draft = creator.drafts[state.edition] ??= newCreatorDraft();
+        const seven = draft.edition === '7';
+        const attributes = seven ? [...baseAttributes, { key: 'Luck', name: '幸运' }] : baseAttributes;
+        const skills = seven ? coc7Skills : coc6Skills;
+        const names = [...Object.keys(skills), ...Object.keys(draft.extraSkills)];
+        const common = ['侦查', '聆听', '图书馆使用', '闪避', '心理学', '说服', '话术', '急救', '潜行', '躲藏', '母语', '克苏鲁神话', '信用评级', '格斗'];
         const visible = names.filter(name => creator.filter === 'all' || common.includes(name)
             || (draft.alloc[name]?.occ || draft.alloc[name]?.int) || Object.hasOwn(draft.extraSkills, name));
         container.innerHTML = `
             <div class="split">
-                <h3 class="section-label">投掷调查员 · COC6</h3>
+                <h3 class="section-label">投掷调查员 · COC${draft.edition}</h3>
                 <button type="button" class="btn-secondary" id="creator-close">返回</button>
             </div>
             <section class="section-card">
                 <div class="field-grid">
                     <label class="form-group"><span class="form-label">姓名</span><input class="form-input" id="creator-name" maxlength="80" value="${escapeHtml(draft.name)}" placeholder="调查员姓名"></label>
                     <label class="form-group"><span class="form-label">职业</span><input class="form-input" id="creator-occupation" maxlength="40" value="${escapeHtml(draft.occupation)}" placeholder="职业名"></label>
+                    ${seven ? `<label class="form-group"><span class="form-label">年龄</span><input class="form-input number" id="creator-age" type="number" min="15" max="89" value="${draft.age}"></label>` : ''}
                 </div>
             </section>
             <section class="section-card">
                 <div class="section-label"><span>属性</span><button type="button" class="btn-secondary" id="creator-reroll-all">全部重投</button></div>
                 <div class="creator-attrs">
-                    ${coc6Attributes.map(({ key, name }) => `<div class="creator-attr">
+                    ${attributes.map(({ key, name }) => `<div class="creator-attr${seven ? ' creator-attr-percentile' : ''}">
                         <span class="creator-attr-name">${name}<small>${key}</small></span>
                         <span class="creator-dice number">${draft.attrs[key].dice}</span>
                         <input class="form-input number" type="number" min="1" max="99" data-attr="${key}" value="${draft.attrs[key].value}" aria-label="${name}">
@@ -422,6 +458,7 @@ function mountDice(runtime, { mount = null } = {}) {
                     <button type="button" class="btn-secondary nowrap" id="creator-attr-add">添加属性</button>
                 </div>
                 <p class="hint" id="creator-roll-log">${escapeHtml(draft.log.at(-1) ?? '点 🎲 可以单独重投某项属性，也可以直接改数值。')}</p>
+                ${seven ? '<p class="hint">年龄影响移动力。年龄带来的属性修正可直接填入属性栏。</p>' : ''}
             </section>
             <section class="section-card">
                 <h3 class="section-label">衍生数值</h3>
@@ -433,16 +470,20 @@ function mountDice(runtime, { mount = null } = {}) {
                         <option value="mine" ${creator.filter === 'mine' ? 'selected' : ''}>常用与已分配</option>
                         <option value="all" ${creator.filter === 'all' ? 'selected' : ''}>全部技能</option>
                     </select></div>
+                ${seven ? `<label class="form-group"><span class="form-label">职业点总额</span>
+                    <input class="form-input number" id="creator-occ-points" type="number" min="0" max="999" value="${draft.occupationPoints ?? ''}" placeholder="默认 EDU×4"></label>
+                    <p class="hint">按所选职业确定职业点总额、职业技能和信用评级范围。</p>` : ''}
                 <div class="creator-points" id="creator-points"></div>
                 <div class="creator-skills">
                     <div class="creator-skill head"><span>技能</span><span>基础</span><span>职业</span><span>兴趣</span><span>合计</span></div>
                     ${visible.map(name => {
                         const alloc = draft.alloc[name] ?? {};
+                        const locked = seven && name === '克苏鲁神话' ? 'disabled' : '';
                         return `<div class="creator-skill">
                             <span>${escapeHtml(name)}</span>
                             <span class="number" data-base="${escapeHtml(name)}">${skillBase(draft, name)}</span>
-                            <input class="form-input number" type="number" min="0" max="99" data-alloc="occ" data-skill="${escapeHtml(name)}" value="${alloc.occ || ''}" aria-label="${escapeHtml(name)} 职业点">
-                            <input class="form-input number" type="number" min="0" max="99" data-alloc="int" data-skill="${escapeHtml(name)}" value="${alloc.int || ''}" aria-label="${escapeHtml(name)} 兴趣点">
+                            <input class="form-input number" type="number" min="0" max="99" data-alloc="occ" data-skill="${escapeHtml(name)}" value="${alloc.occ || ''}" aria-label="${escapeHtml(name)} 职业点" ${locked}>
+                            <input class="form-input number" type="number" min="0" max="99" data-alloc="int" data-skill="${escapeHtml(name)}" value="${alloc.int || ''}" aria-label="${escapeHtml(name)} 兴趣点" ${locked}>
                             <strong class="number val" data-total="${escapeHtml(name)}">${skillTotal(draft, name)}</strong>
                         </div>`;
                     }).join('')}
@@ -467,10 +508,12 @@ function mountDice(runtime, { mount = null } = {}) {
         function refresh() {
             const d = creatorDerived(draft);
             const spent = creatorSpent(draft);
-            $('#creator-derived').innerHTML = [['HP', d.HP], ['MP', d.MP], ['SAN', `${d.SAN}/${d.SANMax}`], ['幸运', d.luck], ['灵感', d.idea],
-                ['知识', d.know], ['伤害加值', d.db]].map(([label, value]) => `<span class="creator-chip"><small>${label}</small><b class="number">${value}</b></span>`).join('');
+            const derived = [['HP', d.HP], ['MP', d.MP], ['SAN', `${d.SAN}/${d.SANMax}`], ['幸运', d.luck], ['伤害加值', d.db]];
+            derived.push(...(seven ? [['体格', d.build], ['移动力', d.move]] : [['灵感', d.idea], ['知识', d.know]]));
+            $('#creator-derived').innerHTML = derived.map(([label, value]) => `<span class="creator-chip"><small>${label}</small><b class="number">${value}</b></span>`).join('');
             const left = (total, used) => `<b class="number ${used > total ? 'over' : ''}">${total - used}</b> / ${total}`;
-            $('#creator-points').innerHTML = `<span>职业点（EDU×20）剩余 ${left(d.occPoints, spent.occ)}</span><span>兴趣点（INT×10）剩余 ${left(d.intPoints, spent.int)}</span>`;
+            const occupation = seven ? (draft.occupationPoints === null ? 'EDU×4' : '手填') : 'EDU×20';
+            $('#creator-points').innerHTML = `<span>职业点（${occupation}）剩余 ${left(d.occPoints, spent.occ)}</span><span>兴趣点（INT×${seven ? 2 : 10}）剩余 ${left(d.intPoints, spent.int)}</span>`;
             container.querySelectorAll('[data-base]').forEach(cell => { cell.textContent = skillBase(draft, cell.dataset.base); });
             container.querySelectorAll('[data-total]').forEach(cell => {
                 const total = skillTotal(draft, cell.dataset.total);
@@ -485,12 +528,12 @@ function mountDice(runtime, { mount = null } = {}) {
         $('#creator-occupation').oninput = event => { draft.occupation = event.target.value; };
         $('#creator-filter').onchange = event => { creator.filter = event.target.value; rerender(); };
         $('#creator-reroll-all').onclick = () => {
-            for (const { key, name, dice } of coc6Attributes) draft.attrs[key].value = rollFormula(dice).total;
-            draft.log.push('全部重投：' + coc6Attributes.map(({ key, name }) => `${name} ${draft.attrs[key].value}`).join(' · '));
+            for (const { key } of attributes) draft.attrs[key].value = rollFormula(draft.attrs[key].dice).total;
+            draft.log.push('全部重投：' + attributes.map(({ key, name }) => `${name} ${draft.attrs[key].value}`).join(' · '));
             rerender();
         };
         container.querySelectorAll('[data-reroll]').forEach(button => button.onclick = () => {
-            const attr = coc6Attributes.find(item => item.key === button.dataset.reroll);
+            const attr = attributes.find(item => item.key === button.dataset.reroll);
             const result = rollFormula(draft.attrs[attr.key].dice);
             draft.attrs[attr.key].value = result.total;
             draft.log.push(`${attr.name}：${result.text}`);
@@ -512,7 +555,7 @@ function mountDice(runtime, { mount = null } = {}) {
             const dice = $('#creator-attr-dice').value.trim() || '3d6';
             const result = rollFormula(dice);
             if (!safeCharacterName(name) || !result || draft.custom.some(attr => attr.name === name)
-                || isBaseAttribute(name)) {
+                || isBaseAttribute(name) || ['幸运', 'Luck', '理智', 'SAN', '灵感', '知识'].includes(name)) {
                 $('#creator-roll-log').textContent = '请填写不重复的属性名和有效骰式，例如 3d6 或 2d6+6。';
                 return;
             }
@@ -523,14 +566,16 @@ function mountDice(runtime, { mount = null } = {}) {
         $('#creator-skill-add').onclick = () => {
             const name = $('#creator-skill-name').value.trim();
             const base = Math.max(0, Math.min(99, Math.trunc(Number($('#creator-skill-base').value) || 0)));
-            if (!safeCharacterName(name) || Object.hasOwn(coc6Skills, name) || Object.hasOwn(draft.extraSkills, name)) return;
+            if (!safeCharacterName(name) || Object.hasOwn(skills, name) || Object.hasOwn(draft.extraSkills, name)) return;
             draft.extraSkills[name] = base;
             rerender();
         };
         container.oninput = event => {
             const input = event.target;
             const number = Math.max(0, Math.min(999, Math.trunc(Number(input.value) || 0)));
-            if (input.dataset.attr) draft.attrs[input.dataset.attr].value = number;
+            if (input.id === 'creator-age') draft.age = input.validity.valid && input.value ? number : 25;
+            else if (input.id === 'creator-occ-points') draft.occupationPoints = input.validity.valid && input.value ? number : null;
+            else if (input.dataset.attr) draft.attrs[input.dataset.attr].value = number;
             else if (input.dataset.custom) draft.custom[Number(input.dataset.custom)].value = number;
             else if (input.dataset.alloc) (draft.alloc[input.dataset.skill] ??= {})[input.dataset.alloc] = number;
             else return;
@@ -538,11 +583,12 @@ function mountDice(runtime, { mount = null } = {}) {
         };
         $('#creator-reset').onclick = () => {
             if (!targetWin.confirm('放弃当前这张卡并重新投掷？')) return;
-            creator.draft = newCreatorDraft();
+            creator.drafts[state.edition] = newCreatorDraft();
             creator.notice = '';
             rerender();
         };
         $('#creator-save').onclick = async () => {
+            if (seven && (!$('#creator-age').reportValidity() || !$('#creator-occ-points').reportValidity())) return;
             const error = $('#creator-error');
             const d = creatorDerived(draft);
             const spent = creatorSpent(draft);
@@ -550,30 +596,35 @@ function mountDice(runtime, { mount = null } = {}) {
             let problem = '';
             if (!safeCharacterName(name)) problem = '请填写调查员姓名。';
             else if (state.characters.some(char => char.name === name)) problem = '本地已有同名调查员。';
+            else if (attributes.some(({ key }) => draft.attrs[key].value < 1 || draft.attrs[key].value > 99)) problem = '基础属性须在 1–99 之间。';
             else if (spent.occ > d.occPoints) problem = `职业点超出 ${spent.occ - d.occPoints} 点。`;
             else if (spent.int > d.intPoints) problem = `兴趣点超出 ${spent.int - d.intPoints} 点。`;
             error.textContent = problem;
             error.hidden = !problem;
             if (problem) return;
-            const attrs = Object.fromEntries(coc6Attributes.map(({ key, name: label }) => [label, draft.attrs[key].value]));
-            Object.assign(attrs, { '理智': d.SAN, '幸运': d.luck, '灵感': d.idea, '知识': d.know });
+            const attrs = Object.fromEntries(baseAttributes.map(({ key, name: label }) => [label, draft.attrs[key].value]));
             for (const attr of draft.custom) attrs[attr.name] = attr.value;
-            const skills = {};
-            for (const skill of [...Object.keys(coc6Skills), ...Object.keys(draft.extraSkills)]) {
+            Object.assign(attrs, { '理智': d.SAN, '幸运': d.luck }, seven ? {} : { '灵感': d.idea, '知识': d.know });
+            const savedSkills = {};
+            for (const skill of names) {
                 const total = Math.min(99, skillTotal(draft, skill));
-                if (total > skillBase(draft, skill) || ['侦查', '聆听', '图书馆使用', '闪避', '心理学', '母语'].includes(skill)) {
-                    skills[skill] = total;
+                if (seven || total > skillBase(draft, skill) || ['侦查', '聆听', '图书馆使用', '闪避', '心理学', '母语'].includes(skill)) {
+                    savedSkills[skill] = total;
                 }
             }
             const char = {
-                id: 'char_' + (targetWin.crypto.randomUUID?.() ?? Date.now()), name, attrs, skills,
+                id: 'char_' + (targetWin.crypto.randomUUID?.() ?? Date.now()), name, attrs, skills: savedSkills,
                 vitals: { HP: d.HP, '最大HP': d.HP, MP: d.MP, '最大MP': d.MP, '最大SAN': d.SANMax },
-                info: { ...(draft.occupation.trim() ? { '职业': draft.occupation.trim() } : {}), '伤害加值': d.db, '属性刻度': '六版原值' }
+                info: {
+                    ...(draft.occupation.trim() ? { '职业': draft.occupation.trim() } : {}),
+                    '伤害加值': d.db, '属性刻度': seven ? '七版百分值' : '六版原值',
+                    ...(seven ? { '年龄': draft.age, '体格': d.build, '移动力': d.move } : {})
+                }
             };
             state.characters = [...state.characters, char];
             saveCharacters();
             state.selectedCharIds = [char.id];
-            creator.draft = null;
+            delete creator.drafts[draft.edition];
             creator.notice = '';
             state.characterNotice = `「${name}」已保存到本地档案。`;
             if ($('#creator-to-lore')?.checked) {
@@ -593,7 +644,8 @@ function mountDice(runtime, { mount = null } = {}) {
     const loreSettings = Object.assign({ book: '', auto: true, readAi: true, rule: '' }, readStoredJson('coc_dice_lorebook') ?? {});
     const LORE_PREFIX = 'COC6调查员·';
     const LORE_RULE = 'COC6调查员·数值回写规则';
-    const aiUpdatePrompt = `【COC6 数值回写】本回合里如果有角色的 HP、MP、SAN、幸运、属性或技能发生变化，在正文最后另起一行，用下面的格式写出变化后的最终数值（不是变化量）。只列出有变化的角色和字段；没有变化时不要输出这个块。
+    const aiRulePlacement = { position: 4, role: 0, order: 999, depth: 0 };
+    const aiUpdatePrompt = `【调查员数值回写】本回合里如果有角色的 HP、MP、SAN、幸运、属性或技能发生变化，在正文最后另起一行，按角色档案里的刻度写出变化后的最终数值。只列出有变化的角色和字段；没有变化时不要输出这个块。
 
 <coc6_update>
 [{"name": "角色名", "HP": 9, "SAN": 52}]
@@ -632,15 +684,16 @@ function mountDice(runtime, { mount = null } = {}) {
         const pair = (cur, max) => cur === undefined ? null : max === undefined ? String(cur) : `${cur}/${max}`;
         const status = [
             ['HP', pair(vitals.HP, vitals['最大HP'])], ['MP', pair(vitals.MP, vitals['最大MP'])],
-            ['SAN', pair(sanValue(char) ?? undefined, vitals['最大SAN'])], ['伤害加值', char.info?.['伤害加值']]
+            ['SAN', pair(sanValue(char) ?? undefined, vitals['最大SAN'])], ['伤害加值', char.info?.['伤害加值']],
+            ['体格', char.info?.['体格']], ['移动力', char.info?.['移动力']]
         ].filter(([, value]) => value !== null && value !== undefined).map(([label, value]) => `${label} ${value}`).join(' · ');
         const list = object => Object.entries(object ?? {}).map(([key, value]) => `${key} ${value}`).join(' · ');
         return [
-            `【COC6 调查员】${char.name}${char.info?.['职业'] ? `（${char.info['职业']}）` : ''}`,
+            `【COC${state.edition} 调查员】${char.name}${char.info?.['职业'] ? `（${char.info['职业']}）` : ''}`,
             status && `状态：${status}`,
             `属性：${list(char.attrs)}`,
             `技能：${list(char.skills)}`,
-            '（检定规则：D100 ≤ 目标值为成功，1–5 大成功，96–100 大失败，目标值一半以内为困难成功。）',
+            `（${checkRulesText[state.edition]}）`,
             usesNativeAttributes(char) && '（基础属性为六版原值，普通属性检定的目标值为属性 × 5。）'
         ].filter(Boolean).join('\n');
     }
@@ -701,9 +754,9 @@ function mountDice(runtime, { mount = null } = {}) {
     function writeLoreRule() {
         return editLorebook(({ find, add }) => {
             const entry = find(LORE_RULE) ?? add([], LORE_RULE, true);
-            const rule = loreSettings.rule.trim() || aiUpdatePrompt;
-            if (entry.content === rule) return 0;
-            entry.content = rule;
+            const changes = { ...aiRulePlacement, content: loreSettings.rule.trim() || aiUpdatePrompt };
+            if (Object.entries(changes).every(([key, value]) => entry[key] === value)) return 0;
+            Object.assign(entry, changes);
             return 1;
         });
     }
@@ -788,6 +841,7 @@ function mountDice(runtime, { mount = null } = {}) {
                 <button type="button" class="btn-secondary" id="lore-create">新建并绑定到当前聊天</button>
                 <button type="button" class="btn-secondary" id="lore-write-rule">写入 AI 回写规则</button>
             </div>
+            <p class="hint">回写规则的注入位置为 @D 系统，顺序 999，深度 0。</p>
             <details><summary class="hint">编辑 AI 回写规则</summary>
                 <textarea class="form-input lore-rule" id="lore-rule" rows="8">${escapeHtml(loreSettings.rule.trim() || aiUpdatePrompt)}</textarea>
                 <div class="btn-action-row"><button type="button" class="btn-secondary" id="lore-rule-reset">恢复默认</button></div>
@@ -1800,6 +1854,8 @@ button.edition-card {
 .creator-attrs { display: grid; gap: 5px; }
 .creator-attr { display: grid; grid-template-columns: 4.4em 4.2em minmax(3.4em, 1fr) 33px; align-items: center; gap: 6px; }
 .creator-attr-custom { grid-template-columns: 4.4em 4.2em minmax(3.4em, 1fr) auto 33px; }
+.creator-attr-percentile { grid-template-columns: 4.4em 6.2em minmax(3.4em, 1fr) 33px; }
+.rules-edition { font-size: .7em; font-weight: 600; }
 .creator-attr-name small { display: block; font-size: 10px; color: var(--text-muted); }
 .creator-dice { font-size: 11px; color: var(--text-muted); }
 .creator-attr .form-input { min-height: 30px; padding: 2px 5px; text-align: center; }
@@ -1909,12 +1965,12 @@ button.edition-card {
         <header class="panel-header" id="drag-header"${standalone ? '' : ' title="可拖动面板"'}>
             <div class="panel-title">
                 <span class="title-mark">${diceIcon}</span>
-                <div class="title-name">调查员骰盅</div>
+                <div class="title-name">调查员骰盅 <span class="rules-edition" id="rules-edition-label">COC${state.edition}</span></div>
             </div>
             <div class="panel-tools">
                 ${standalone
                     ? '<button type="button" class="panel-sync-btn creator-btn" id="btn-open-creator">投掷调查员</button>'
-                    : `<button type="button" class="close-btn creator-btn" id="btn-open-creator" title="投掷新调查员（COC6 车卡）" aria-label="投掷新调查员"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+                    : `<button type="button" class="close-btn creator-btn" id="btn-open-creator" title="投掷新调查员" aria-label="投掷新调查员"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
                 <button type="button" class="close-btn" id="btn-close-panel" title="收起面板" aria-label="收起面板">×</button>`}
             </div>
         </header>
@@ -2112,30 +2168,42 @@ button.edition-card {
         return Math.floor(Math.random() * sides) + 1;
     }
 
-    function rollCoc6(value) {
-        const roll = rollDie(100);
-        const target = statValue(value, 50);
-        let level = '失败';
-        let badgeClass = 'badge-fail';
+    const checkRulesText = {
+        '6': '六版阻力表。现有房规为 1–5 大成功、96–100 大失败，目标值一半以内为困难成功。',
+        '7': '七版对抗比较成功等级。常规、困难、极难的目标分别是全值、二分之一和五分之一。01 大成功，目标低于 50 时 96–100 大失败，否则仅 100 大失败。'
+    };
+
+    function isFumble(roll, target) {
+        return roll === 100 || (target < 50 && roll >= 96);
+    }
+
+    function percentileModifierOptions(selected) {
+        return [[0, '无'], [1, '奖励 1 颗'], [2, '奖励 2 颗'], [-1, '惩罚 1 颗'], [-2, '惩罚 2 颗']]
+            .map(([value, label]) => `<option value="${value}" ${value === selected ? 'selected' : ''}>${label}</option>`).join('');
+    }
+
+    function rollCheck(value, { difficulty = 1, modifier = 0 } = {}) {
+        const seven = state.edition === '7';
+        const base = statValue(value, 50);
+        const target = Math.floor(base / difficulty);
+        const candidates = modifier === 0 ? [rollDie(100)] : (() => {
+            const units = rollDie(10) - 1;
+            return Array.from({ length: Math.abs(modifier) + 1 }, () => 10 * (rollDie(10) - 1) + units || 100);
+        })();
+        const roll = modifier < 0 ? Math.max(...candidates) : Math.min(...candidates);
+        const dice = modifier === 0 ? '' : `（${modifier > 0 ? '奖励' : '惩罚'}骰 ${candidates.join(' / ')}）`;
         let rank = 0;
-        if (roll >= 96) {
-            level = '大失败';
-            badgeClass = 'badge-fumble';
-            rank = -1;
-        } else if (target > 0 && roll <= 5) {
-            level = '大成功';
-            badgeClass = 'badge-crit';
-            rank = 4;
-        } else if (roll <= Math.floor(target / 2)) {
-            level = '困难成功';
-            badgeClass = 'badge-hard';
-            rank = 3;
-        } else if (roll <= target) {
-            level = '成功';
-            badgeClass = 'badge-success';
-            rank = 2;
-        }
-        return { roll, target, level, badgeClass, rank, success: rank > 0 };
+        if (seven ? isFumble(roll, target) : roll >= 96) rank = -1;
+        else if (base > 0 && roll <= (seven ? 1 : 5)) rank = 5;
+        else if (roll > target) rank = 0;
+        else if (seven && roll <= Math.floor(base / 5)) rank = 4;
+        else if (roll <= Math.floor(base / 2)) rank = 3;
+        else rank = 2;
+        const [level, badgeClass] = {
+            '-1': ['大失败', 'badge-fumble'], 0: ['失败', 'badge-fail'], 2: [seven ? '常规成功' : '成功', 'badge-success'],
+            3: ['困难成功', 'badge-hard'], 4: ['极难成功', 'badge-hard'], 5: ['大成功', 'badge-crit']
+        }[rank];
+        return { roll, target, level, badgeClass, rank, success: rank > 0, dice };
     }
 
     function parseDiceExpression(input) {
@@ -2161,10 +2229,11 @@ button.edition-card {
         return parsed ? rollExpression(parsed) : null;
     }
 
-    function rollExpression(parsed) {
+    function rollExpression(parsed, maximize = false) {
         let total = 0;
         const detail = parsed.terms.map((term, index) => {
-            const dice = term.count ? Array.from({ length: term.count }, () => rollDie(term.sides)) : null;
+            const die = () => maximize ? (term.sign > 0 ? term.sides : 1) : rollDie(term.sides);
+            const dice = term.count ? Array.from({ length: term.count }, die) : null;
             total += term.sign * (dice ? dice.reduce((sum, value) => sum + value, 0) : term.modifier);
             const prefix = term.sign < 0 ? (index ? ' − ' : '−') : index ? ' + ' : '';
             return prefix + (dice ? `[${dice.join(' + ')}]` : term.modifier);
@@ -2200,6 +2269,7 @@ button.edition-card {
     }
 
     function renderRollTab(container) {
+        const seven = state.edition === '7';
         const characters = effectiveCharacters();
         const selection = new Set(state.selectedCharIds.filter(id => characters.some(char => char.id === id)));
         const primary = characters.find(char => selection.has(char.id)) ?? characters[0];
@@ -2207,10 +2277,16 @@ button.edition-card {
         const chips = characters.map(char => `<button type="button" class="char-chip ${selection.has(char.id) ? 'selected' : ''}"
             aria-pressed="${selection.has(char.id)}" data-char-id="${escapeHtml(char.id)}" title="${char.mvu ? '当前楼层 MVU' : '本地档案'}">${escapeHtml(char.name)}</button>`).join('');
         function buttons(values, type) {
-            return Object.entries(values).map(([name, value]) =>
-                `<button type="button" class="skill-btn" data-type="${type}" data-name="${escapeHtml(name)}">
-                    <span>${escapeHtml(name)}</span><span class="val">${statValue(value, 50)}</span>
-                </button>`).join('');
+            return Object.entries(values).map(([name, value]) => {
+                let displayed = value;
+                if (type === 'attrs') {
+                    if (seven) displayed = attributeCheckTarget(primary, name, value);
+                    else if (primary.info?.['属性刻度'] === '七版百分值') displayed = Math.round(attributePoints(primary, name, value));
+                }
+                return `<button type="button" class="skill-btn" data-type="${type}" data-name="${escapeHtml(name)}">
+                    <span>${escapeHtml(name)}</span><span class="val">${statValue(displayed, 50)}</span>
+                </button>`;
+            }).join('');
         }
         container.innerHTML = `
             <section>
@@ -2230,6 +2306,15 @@ button.edition-card {
                 </div>
                 <p class="hint" id="roll-repeat-hint">次数也适用于下面的属性和技能检定</p>
             </form>
+            ${seven ? `<div class="field-grid">
+                <label class="form-group"><span class="form-label">属性与技能难度</span>
+                    <select class="form-input" id="check-difficulty">
+                        <option value="1">常规</option><option value="2" ${state.checkDifficulty === 2 ? 'selected' : ''}>困难</option>
+                        <option value="5" ${state.checkDifficulty === 5 ? 'selected' : ''}>极难</option>
+                    </select></label>
+                <label class="form-group"><span class="form-label">奖励／惩罚骰</span>
+                    <select class="form-input" id="check-modifier">${percentileModifierOptions(state.checkModifier)}</select></label>
+            </div>` : ''}
             <section><h3 class="section-label">基础属性</h3><div class="grid-btn-container">${buttons(primary.attrs, 'attrs')}</div></section>
             <section><h3 class="section-label">调查技能</h3><div class="grid-btn-container">${buttons(primary.skills, 'skills')}</div></section>
             <div id="roll-result-area" aria-live="polite"></div>
@@ -2249,6 +2334,10 @@ button.edition-card {
             renderRollTab(container);
         };
         const form = container.querySelector('#custom-roll-form');
+        if (seven) {
+            container.querySelector('#check-difficulty').onchange = event => { state.checkDifficulty = Number(event.target.value); };
+            container.querySelector('#check-modifier').onchange = event => { state.checkModifier = Number(event.target.value); };
+        }
         form.elements.expression.oninput = () => {
             state.expression = form.elements.expression.value;
             form.elements.expression.setCustomValidity('');
@@ -2289,16 +2378,17 @@ button.edition-card {
                 const count = requestedCount();
                 if (count === null) return;
                 const { name, type } = button.dataset;
+                const checkOptions = seven ? { difficulty: state.checkDifficulty, modifier: state.checkModifier } : undefined;
                 const selected = characters.filter(char => selection.has(char.id));
                 const groups = Array.from({ length: count }, () => selected.map(char => {
                     const stat = Object.hasOwn(char[type], name) ? char[type][name] : undefined;
                     const value = type === 'attrs' ? attributeCheckTarget(char, name, stat) : stat;
                     return char.mvu && numericStat(value) === null
                         ? { name: char.name, level: '未录入', badgeClass: '' }
-                        : { name: char.name, ...rollCoc6(value) };
+                        : { name: char.name, ...rollCheck(value, checkOptions) };
                 }));
                 const title = count === 1 ? name : `${name} · ${count} 次`;
-                const text = [`【COC6 检定】${title}`, ...groups.flatMap((lines, index) => [
+                const text = [`【COC${state.edition} 检定】${title}`, ...groups.flatMap((lines, index) => [
                     ...(count === 1 ? [] : [`第 ${index + 1} 次`]),
                     ...lines.map(line => `${line.name} · ${line.roll === undefined ? line.level : describeCheck(line)}`)
                 ])].join('\n');
@@ -2337,7 +2427,8 @@ button.edition-card {
                     ${result.groups.length > 1 ? `<p class="roll-group-title">第 ${index + 1} 次</p>` : ''}
                     ${group.map(line => `<div class="result-row"><span>${escapeHtml(line.name)}</span>
                         <div>${line.roll === undefined ? '' : `<span class="number">${line.roll} / ${line.target}</span>`}
-                        <span class="badge-res ${line.badgeClass}">${line.level}</span></div></div>`).join('')}
+                        <span class="badge-res ${line.badgeClass}">${line.level}</span>
+                        ${line.dice ? `<small class="hint">${line.dice}</small>` : ''}</div></div>`).join('')}
                 </div>`).join('');
         }
         area.innerHTML = `<section class="result-card">
@@ -2398,14 +2489,25 @@ button.edition-card {
     }
 
 
-    const opposedDraft = { mode: 'resistance', nameA: '', nameB: '', valueA: '10', valueB: '10' };
-    const battleDraft = { attackName: '攻击', attack: '50', defenseType: 'none', defense: '25', damage: '' };
+    const opposedDrafts = {
+        '6': { mode: 'resistance', nameA: '', nameB: '', valueA: '10', valueB: '10' },
+        '7': { mode: 'attributes', nameA: '', nameB: '', valueA: '50', valueB: '50', modifierA: '0', modifierB: '0' }
+    };
+    const battleDrafts = {
+        '6': { attackName: '攻击', attack: '50', defenseType: 'none', defense: '25', damage: '' },
+        '7': { attackName: '攻击', attack: '50', defenseType: 'none', defense: '25', damage: '', defenseDamage: '' }
+    };
 
     function renderOpposedTab(container) {
+        const seven = state.edition === '7';
+        const opposedDraft = opposedDrafts[state.edition];
         const skillMode = opposedDraft.mode === 'skills';
         const presets = effectiveCharacters().flatMap(char => Object.entries(skillMode ? char.skills : char.attrs)
             .filter(([, value]) => Number.isFinite(Number(value)))
-            .map(([name, value]) => ({ char: char.name, name, value: statValue(skillMode ? value : nativeAttributeValue(char, name, value)) })));
+            .map(([name, value]) => {
+                const points = skillMode ? value : seven ? attributeCheckTarget(char, name, value) : Math.round(attributePoints(char, name, value));
+                return { char: char.name, name, value: statValue(points) };
+            }));
         const options = presets.map((item, index) =>
             `<option value="${index}">${escapeHtml(item.char)} · ${escapeHtml(item.name)} (${item.value})</option>`).join('');
 
@@ -2418,9 +2520,11 @@ button.edition-card {
                 <label class="form-group"><span class="form-label">检定名称</span>
                     <input class="form-input" name="name${suffix}" placeholder="${label}" value="${escapeHtml(opposedDraft['name' + suffix])}">
                 </label>
-                <label class="form-group"><span class="form-label">${skillMode ? '技能目标值 (%)' : '属性值'}</span>
+                <label class="form-group"><span class="form-label">${skillMode ? '技能目标值 (%)' : seven ? '属性目标值 (%)' : '属性值'}</span>
                     <input class="form-input" name="value${suffix}" type="number" min="0" max="999" required value="${escapeHtml(opposedDraft['value' + suffix])}">
                 </label>
+                ${seven ? `<label class="form-group"><span class="form-label">奖励／惩罚骰</span>
+                    <select class="form-input" name="modifier${suffix}">${percentileModifierOptions(Number(opposedDraft['modifier' + suffix]))}</select></label>` : ''}
             </section>`;
         }
 
@@ -2429,13 +2533,13 @@ button.edition-card {
                 <div class="field-grid">
                     <label class="form-group full"><span class="form-label">检定方式</span>
                         <select class="form-input" name="mode">
-                            <option value="resistance">六版阻力表</option>
-                            <option value="skills" ${skillMode ? 'selected' : ''}>技能对掷（房规）</option>
+                            ${seven ? '<option value="attributes">七版属性对抗</option>' : '<option value="resistance">六版阻力表</option>'}
+                            <option value="skills" ${skillMode ? 'selected' : ''}>${seven ? '七版技能对抗' : '技能对掷（房规）'}</option>
                         </select>
                     </label>
                 </div>
                 <div class="field-grid">${side('A', '主动方')}${side('B', '被动方')}</div>
-                <p class="hint">${skillMode
+                <p class="hint">${seven ? '双方比较成功等级。同级成功时比较目标值，目标值相同则加骰，点数较低者胜出。双方失败则无人胜出。' : skillMode
                     ? '双方各掷一次，比较成功等级。同级成功时比较技能值，再比骰点（越低越好）。双方失败则无人胜出。'
                     : '填写六版属性原值。主动方掷 1D100，成功率为 50% ＋ 5 ×（主动属性 − 被动属性）。'}</p>
                 <button class="btn-primary" type="submit">投掷对抗</button>
@@ -2464,13 +2568,25 @@ button.edition-card {
             event.preventDefault();
             const a = { name: form.elements.nameA.value.trim() || '主动方', value: form.elements.valueA.valueAsNumber };
             const b = { name: form.elements.nameB.value.trim() || '被动方', value: form.elements.valueB.valueAsNumber };
-            if (skillMode) {
-                const first = rollCoc6(a.value);
-                const second = rollCoc6(b.value);
-                const comparison = first.rank - second.rank || first.target - second.target || second.roll - first.roll;
-                const verdict = !first.success && !second.success ? '双方检定失败'
-                    : comparison === 0 ? '平局' : `${comparison > 0 ? a.name : b.name}胜出`;
-                showSingleResult(`【技能对掷】${verdict}\n${a.name} · ${describeCheck(first)}\n${b.name} · ${describeCheck(second)}`, container, '技能对掷');
+            if (seven || skillMode) {
+                const first = rollCheck(a.value, { modifier: Number(form.elements.modifierA?.value ?? 0) });
+                const second = rollCheck(b.value, { modifier: Number(form.elements.modifierB?.value ?? 0) });
+                const bothFailed = !first.success && !second.success;
+                let comparison = first.rank - second.rank || first.target - second.target;
+                let tiebreak = '';
+                if (!bothFailed && comparison === 0) {
+                    if (seven) {
+                        const extraA = rollDie(100);
+                        const extraB = rollDie(100);
+                        comparison = extraB - extraA;
+                        tiebreak = `\n平局加骰 · ${a.name} ${extraA} / ${b.name} ${extraB}`;
+                    } else {
+                        comparison = second.roll - first.roll;
+                    }
+                }
+                const verdict = bothFailed ? '双方检定失败' : comparison === 0 ? '平局' : `${comparison > 0 ? a.name : b.name}胜出`;
+                const title = seven ? (skillMode ? '七版技能对抗' : '七版属性对抗') : '技能对掷';
+                showSingleResult(`【${title}】${verdict}\n${a.name} · ${describeCheck(first)}\n${b.name} · ${describeCheck(second)}${tiebreak}`, container, title);
                 return;
             }
             const chance = Math.max(0, Math.min(100, 50 + (a.value - b.value) * 5));
@@ -2482,12 +2598,16 @@ button.edition-card {
     }
 
     function describeCheck(result) {
-        return `1D100 = ${result.roll} / ${result.target}【${result.level}】`;
+        return `1D100 = ${result.roll} / ${result.target}【${result.level}】${result.dice}`;
     }
 
     function characterDex(char) {
         const value = numericStat(char?.attrs['敏捷'] ?? char?.attrs.DEX);
-        return nativeAttributeValue(char, '敏捷', value);
+        return attributePoints(char, '敏捷', value);
+    }
+
+    function displayedDex(points) {
+        return points === null ? '' : Math.round(points * (state.edition === '7' ? 5 : 1));
     }
 
     function orderedCombatants() {
@@ -2495,7 +2615,7 @@ button.edition-card {
         return state.combat.roster.map(entry => {
             const current = characterDex(live.get(entry.characterId));
             return current === null ? entry : { ...entry, dex: current };
-        }).sort((a, b) => b.dex - a.dex);
+        }).sort((a, b) => displayedDex(b.dex) - displayedDex(a.dex));
     }
 
     function saveCombat() {
@@ -2531,6 +2651,8 @@ button.edition-card {
     }
 
     function renderCombatTab(container) {
+        const seven = state.edition === '7';
+        const battleDraft = battleDrafts[state.edition];
         const scrollTop = container.scrollTop;
         const previousForm = container.querySelector('#combat-roster-form');
         const rosterDraft = previousForm ? new FormData(previousForm) : null;
@@ -2538,6 +2660,7 @@ button.edition-card {
         const order = orderedCombatants();
         const current = order.find(entry => entry.id === combat.current);
         const hasDefense = battleDraft.defenseType !== 'none';
+        const hasCounter = battleDraft.defenseType === 'fightBack';
         container.innerHTML = `
             <section class="section-card">
                 <div class="combat-status">${current
@@ -2549,10 +2672,10 @@ button.edition-card {
                         <button type="button" class="btn-secondary" id="combat-stop">结束战斗</button>`
                         : `<button type="button" class="btn-primary" id="combat-start" ${order.length ? '' : 'disabled'}>开始战斗</button>`}
                 </div>
-                <p class="hint">按 DEX 从高到低，同值按加入顺序。请使用同一属性刻度。</p>
+                <p class="hint">按 DEX 从高到低，同值按加入顺序。</p>
                 <ol class="roster">
                     ${order.map(entry => `<li class="roster-row ${entry.id === combat.current ? 'current' : ''}" ${entry.id === combat.current ? 'aria-current="true"' : ''}>
-                        <span class="roster-name">${escapeHtml(entry.name)}</span><span class="number">DEX ${entry.dex}</span>
+                        <span class="roster-name">${escapeHtml(entry.name)}</span><span class="number">DEX ${displayedDex(entry.dex)}</span>
                         <button type="button" class="btn-icon del" data-remove="${escapeHtml(entry.id)}" aria-label="移除 ${escapeHtml(entry.name)}">×</button>
                     </li>`).join('')}
                 </ol>
@@ -2563,7 +2686,7 @@ button.edition-card {
                     </select></label>
                     <div class="field-grid">
                         <label class="form-group"><span class="form-label">名字</span><input class="form-input" name="combatName" required maxlength="100" placeholder="参战者"></label>
-                        <label class="form-group"><span class="form-label">敏捷 DEX</span><input class="form-input" name="dex" type="number" min="0" max="999" required></label>
+                        <label class="form-group"><span class="form-label">敏捷 DEX${seven ? ' (%)' : ' 原值'}</span><input class="form-input" name="dex" type="number" min="0" max="999" required></label>
                     </div>
                     <button class="btn-secondary" type="submit">加入行动顺序</button>
                 </form>
@@ -2577,12 +2700,16 @@ button.edition-card {
                         <label class="form-group"><span class="form-label">防御方式</span><select class="form-input" name="defenseType">
                             <option value="none">无防御</option>
                             <option value="dodge" ${battleDraft.defenseType === 'dodge' ? 'selected' : ''}>闪避</option>
-                            <option value="parry" ${battleDraft.defenseType === 'parry' ? 'selected' : ''}>招架</option>
+                            ${seven ? `<option value="fightBack" ${hasCounter ? 'selected' : ''}>反击</option>`
+                                : `<option value="parry" ${battleDraft.defenseType === 'parry' ? 'selected' : ''}>招架</option>`}
                         </select></label>
                         <label class="form-group" id="defense-field" ${hasDefense ? '' : 'hidden'}><span class="form-label">防御目标值 (%)</span><input class="form-input" name="defense" type="number" min="0" max="999" ${hasDefense ? 'required' : 'disabled'} value="${escapeHtml(battleDraft.defense)}"></label>
                         <label class="form-group full"><span class="form-label">命中伤害（可留空）</span><input class="form-input" name="damage" value="${escapeHtml(battleDraft.damage)}" placeholder="如 1d6+1d4+2"></label>
+                        ${seven ? `<label class="form-group full" id="counter-damage-field" ${hasCounter ? '' : 'hidden'}>
+                            <span class="form-label">反击伤害（可留空）</span><input class="form-input" name="defenseDamage" value="${escapeHtml(battleDraft.defenseDamage)}" ${hasCounter ? '' : 'disabled'}></label>` : ''}
                     </div>
-                    <p class="hint">攻击和防御分别检定。招架减伤、特殊命中及行动次数由主持人裁定。</p>
+                    <p class="hint">${seven ? '近战比较成功等级：同级时闪避方胜，反击时攻击方胜。极难伤害由主持人按武器和伤害加值裁定。'
+                        : '攻击和防御分别检定。招架减伤、特殊命中及行动次数由主持人裁定。'}</p>
                     <button class="btn-primary" type="submit">投掷攻击</button>
                 </form>
             </section>
@@ -2595,7 +2722,7 @@ button.edition-card {
         rosterForm.elements.character.onchange = () => {
             const char = effectiveCharacters().find(entry => entry.id === rosterForm.elements.character.value);
             rosterForm.elements.combatName.value = char?.name ?? '';
-            rosterForm.elements.dex.value = characterDex(char) ?? '';
+            rosterForm.elements.dex.value = displayedDex(characterDex(char));
         };
         rosterForm.onsubmit = event => {
             event.preventDefault();
@@ -2605,10 +2732,11 @@ button.edition-card {
                 rosterForm.elements.combatName.reportValidity();
                 return;
             }
-            const dex = rosterForm.elements.dex.valueAsNumber;
+            const shownDex = rosterForm.elements.dex.valueAsNumber;
+            const dex = shownDex / (seven ? 5 : 1);
             const characterId = rosterForm.elements.character.value;
             const chosen = effectiveCharacters().find(char => char.id === characterId);
-            const bound = chosen?.mvu && chosen.name === name && characterDex(chosen) === dex;
+            const bound = chosen?.mvu && chosen.name === name && displayedDex(characterDex(chosen)) === shownDex;
             rosterForm.reset();
             combat.roster.push({ name, dex, characterId: bound ? characterId : null, id: 'combat_' + Date.now() + '_' + Math.random().toString(36).slice(2) });
             saveCombat();
@@ -2644,27 +2772,48 @@ button.edition-card {
             if (event.target.name === 'damage') event.target.setCustomValidity('');
         };
         form.elements.defenseType.onchange = () => {
-            const enabled = form.elements.defenseType.value !== 'none';
+            const kind = form.elements.defenseType.value;
+            const enabled = kind !== 'none';
             container.querySelector('#defense-field').hidden = !enabled;
             form.elements.defense.disabled = !enabled;
             form.elements.defense.required = enabled;
+            if (seven) {
+                container.querySelector('#counter-damage-field').hidden = kind !== 'fightBack';
+                form.elements.defenseDamage.disabled = kind !== 'fightBack';
+            }
         };
         form.onsubmit = event => {
             event.preventDefault();
-            const damage = form.elements.damage;
-            if (damage.value.trim() && !parseDiceExpression(damage.value)) {
-                damage.setCustomValidity('请输入有效的伤害算式，如 1d6+1d4+2。');
-                damage.reportValidity();
-                return;
+            for (const input of [form.elements.damage, form.elements.defenseDamage]) {
+                if (input && !input.disabled && input.value.trim() && !parseDiceExpression(input.value)) {
+                    input.setCustomValidity('请输入有效的伤害算式，如 1d6+1d4+2。');
+                    input.reportValidity();
+                    return;
+                }
             }
             const who = current ? `第 ${combat.round} 轮 · ${current.name} · ` : '';
-            const attack = rollCoc6(form.elements.attack.valueAsNumber);
+            const attack = rollCheck(form.elements.attack.valueAsNumber);
             const kind = form.elements.defenseType.value;
             const lines = [`【战斗检定】${who}${form.elements.attackName.value.trim() || '攻击'}`, `攻击 · ${describeCheck(attack)}`];
-            if (!attack.success) {
+            let damage = '';
+            if (seven && kind !== 'none') {
+                const defense = rollCheck(form.elements.defense.valueAsNumber);
+                lines.push(`${kind === 'dodge' ? '闪避' : '反击'} · ${describeCheck(defense)}`);
+                if (kind === 'dodge' && defense.success && defense.rank >= attack.rank) {
+                    lines.push('闪避成功');
+                } else if (kind === 'fightBack' && defense.success && defense.rank > attack.rank) {
+                    lines.push('反击命中');
+                    damage = form.elements.defenseDamage.value.trim();
+                } else if (attack.success) {
+                    lines.push('攻击命中');
+                    damage = form.elements.damage.value.trim();
+                } else {
+                    lines.push('攻击未命中');
+                }
+            } else if (!attack.success) {
                 lines.push('攻击未命中');
             } else {
-                const defense = kind === 'none' ? null : rollCoc6(form.elements.defense.valueAsNumber);
+                const defense = kind === 'none' ? null : rollCheck(form.elements.defense.valueAsNumber);
                 const label = kind === 'dodge' ? '闪避' : '招架';
                 if (defense) lines.push(`${label} · ${describeCheck(defense)}`);
                 if (kind === 'dodge' && defense.success) {
@@ -2673,12 +2822,10 @@ button.edition-card {
                     lines.push(kind === 'parry' && defense.success
                         ? '招架成功，按武器或防具裁定减伤'
                         : '攻击命中');
-                    if (damage.value.trim()) {
-                        const result = evaluateDiceExpression(damage.value);
-                        lines.push(`基础伤害 · ${describeExpression(result)}`);
-                    }
+                    damage = form.elements.damage.value.trim();
                 }
             }
+            if (damage) lines.push(`基础伤害 · ${describeExpression(evaluateDiceExpression(damage))}`);
             showSingleResult(lines.join('\n'), container, '战斗检定');
         };
         renderResult(container);
@@ -2730,14 +2877,15 @@ button.edition-card {
         });
         container.querySelector('#btn-add-new-char').onclick = () => {
             const current = refreshMvu(false);
-            const base = current ? 50 : 10;
+            const seven = state.edition === '7';
+            const base = current || seven ? 50 : 10;
             state.editingChar = {
                 id: 'char_' + Date.now(),
                 name: '新调查员',
                 floor: current?.floor,
                 attrs: { '力量': base, '敏捷': base, '意志': base, '体质': base, '外貌': base, '体型': base, '智力': base, '教育': base, '理智': 50, '幸运': 50 },
-                skills: { '侦查': 25, '聆听': 25, '图书馆使用': 25, '说服': 15, '心理学': 10, '闪避': 25, '格斗': 25 },
-                info: current ? undefined : { '属性刻度': '六版原值' }
+                skills: { '侦查': 25, '聆听': seven ? 20 : 25, '图书馆使用': seven ? 20 : 25, '说服': seven ? 10 : 15, '心理学': 10, '闪避': 25, '格斗': 25 },
+                info: current ? undefined : { '属性刻度': seven ? '七版百分值' : '六版原值' }
             };
             renderTabContent(true);
         };
@@ -2835,6 +2983,7 @@ button.edition-card {
                 <label class="form-group"><span class="form-label">角色姓名</span>
                     <input class="form-input" name="characterName" value="${escapeHtml(char.name)}" maxlength="80" ${char.mvu ? 'readonly' : ''} required></label>
                 <h3 class="section-label">主要属性</h3>
+                ${char.info?.['属性刻度'] ? `<p class="hint">档案属性刻度 · ${escapeHtml(char.info['属性刻度'])}</p>` : ''}
                 <div class="form-grid">${stats(char.attrs, 'attrs')}</div>
                 <div class="custom-roll-box">
                     <input class="form-input" name="attrName" aria-label="新属性名称" placeholder="新属性名称">
@@ -2942,6 +3091,15 @@ button.edition-card {
 
     function renderSettingsTab(container) {
         container.innerHTML = `
+            <section class="section-card">
+                <label class="form-group"><span class="form-label">规则版本</span>
+                    <select class="form-input" id="rules-edition">
+                        <option value="6">COC6 · 六版</option>
+                        <option value="7" ${state.edition === '7' ? 'selected' : ''}>COC7 · 七版</option>
+                    </select>
+                </label>
+                <p class="hint" id="rules-description" aria-live="polite">${checkRulesText[state.edition]}</p>
+            </section>
             ${themeGroups.map(([group, label]) => `<details class="section-card theme-group">
                 <summary>${label}</summary>
                 <div class="edition-grid">${themeDesignCards(group)}</div>
@@ -2969,8 +3127,15 @@ button.edition-card {
                 <p class="hint">导入会把文件里的角色追加到当前档案。同名角色会加上编号。</p>
                 <p class="hint" aria-live="polite" id="import-status"></p>
             </section>
-            <p class="hint">当前房规：1–5 大成功，96–100 大失败，目标值一半以内为困难成功。技能对掷和战斗检定沿用这套投骰等级。</p>
         `;
+        container.querySelector('#rules-edition').onchange = event => {
+            state.edition = event.target.value;
+            storeValue('coc_dice_rules_edition', state.edition);
+            state.results = {};
+            shadow.getElementById('rules-edition-label').textContent = `COC${state.edition}`;
+            container.querySelector('#rules-description').textContent = checkRulesText[state.edition];
+            if (!standalone) scheduleLoreSync();
+        };
         const themeButtons = container.querySelectorAll('[data-theme]');
         themeButtons.forEach(button => {
             button.onclick = () => {
@@ -3534,6 +3699,7 @@ button.edition-card {
     }
 
     function renderSanTab(container) {
+        const seven = state.edition === '7';
         const characters = effectiveCharacters().filter(char => sanValue(char) !== null);
         if (!characters.some(char => char.id === sanDraft.id)) sanDraft.id = characters[0]?.id ?? '';
         if (!characters.length) {
@@ -3567,7 +3733,7 @@ button.edition-card {
                             <input class="form-input" name="onFailure" required value="${escapeHtml(sanDraft.onFailure)}" placeholder="如 1d6">
                         </label>
                     </div>
-                    <p class="hint">骰点 ≤ 当前 SAN 即成功。损失可填固定值或骰式，例如 0 / 1d6。</p>
+                    <p class="hint">骰点 ≤ 当前 SAN 即成功。损失可填固定值或骰式，例如 0 / 1d6。${seven ? '大失败时取失败损失的最大值。' : ''}</p>
                     <button class="btn-primary" type="submit">进行 SAN 检定</button>
                 </form>
             </section>
@@ -3607,12 +3773,15 @@ button.edition-card {
                 return;
             }
             const die = sanDraft.manual ? form.elements.die.valueAsNumber : rollDie(100);
-            const success = die <= before && before > 0;
-            const lossRoll = evaluateDiceExpression(success ? form.elements.onSuccess.value : form.elements.onFailure.value);
+            const fumble = seven && isFumble(die, before);
+            const success = !fumble && die <= before && before > 0;
+            const lossFormula = success ? form.elements.onSuccess.value : form.elements.onFailure.value;
+            const lossRoll = rollExpression(parseDiceExpression(lossFormula), fumble);
             const loss = Math.max(0, lossRoll.total);
             const after = Math.max(0, before - loss);
             const detail = /d/i.test(lossRoll.expression) ? `（${describeExpression(lossRoll)}）` : '';
-            const text = `【SAN 检定】${char.name} · 1D100 = ${die} / ${before}【${success ? '成功' : '失败'}】\n理智损失 ${loss}${detail} · SAN ${before} → ${after}`;
+            const outcome = success ? '成功' : fumble ? '大失败' : '失败';
+            const text = `【SAN 检定】${char.name} · 1D100 = ${die} / ${before}【${outcome}】\n理智损失 ${loss}${detail} · SAN ${before} → ${after}`;
             state.results.san = { title: '理智检定', text, san: {
                 id: char.id, name: char.name, before, after, loss, mvu: char.mvu,
                 floor: mvuState.snapshot?.floor, applied: false, pending: false

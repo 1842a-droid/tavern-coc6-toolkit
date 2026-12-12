@@ -1,11 +1,11 @@
 {
-  "display_name": "COC6 调查员骰盅",
+  "display_name": "COC 调查员骰盅（六版 / 七版）",
   "loading_order": 116,
   "requires": [],
   "optional": [],
   "js": "index.js",
   "author": "1842a-droid",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "homePage": "https://github.com/1842a-droid/tavern-coc6-toolkit",
   "auto_update": true
 }
