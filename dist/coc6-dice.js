@@ -69,8 +69,8 @@ function mountDice(runtime, { mount = null } = {}) {
         '朱漆鸟居': { id: 'torii', group: 'east', colors: ['#f9f6f1','#f1ece4','#e7dfd3','#b23a2a','#2b2421','#655a52','#f1dcd5','#36614b','#a0302a','#5f4a7a'] },
         '夏祭灯笼': { id: 'matsuri', group: 'east', dark: true, colors: ['#1b1f2b','#232838','#2d3346','#e0574a','#efe9df','#b5b1a8','#3a2f38','#9ed8b0','#ff9f92','#cdb6ef'] },
 
-        '奶油邮局手账': { id: 'post-journal', group: 'daily', colors: ['#fbf7ee','#f5eee1','#ecdfc9','#a45931','#45302a','#77594c','#f0dcc4','#35654b','#9c3a33','#6a5486'] },
-        '晴日信箱': { id: 'sun-letter', group: 'daily', colors: ['#fbfaf5','#f3f2e8','#e9e7d6','#245889','#26374a','#536273','#e1e9f1','#2b6754','#a0383d','#5e5593'] },
+        '奶油邮局手账': { id: 'post-journal', group: 'daily', label: '奶油邮戳', colors: ['#fbf7ee','#f5eee1','#ecdfc9','#a45931','#45302a','#77594c','#f0dcc4','#35654b','#9c3a33','#6a5486'] },
+        '晴日信箱': { id: 'sun-letter', group: 'daily', label: '晴空来信', colors: ['#fbfaf5','#f3f2e8','#e9e7d6','#245889','#26374a','#536273','#e1e9f1','#2b6754','#a0383d','#5e5593'] },
         '花海': { id: 'flora', group: 'daily', colors: ['#fbf8fa','#f4eef3','#ebe1ea','#803d79','#45324a','#6f5a72','#ecdbe8','#3c6956','#9a394d','#6f5199'] },
         '森林标本': { id: 'herbarium', group: 'daily', colors: ['#f3f4ec','#eaede2','#dfe4d3','#426145','#2b3529','#58654f','#dbe3cb','#38664d','#94463b','#665785'] },
         '野餐格纹': { id: 'picnic', group: 'daily', colors: ['#fbf8f3','#f3eee6','#e9e1d4','#a8403a','#3a2a24','#6f5c52','#f0dfd8','#3f6a45','#a83a33','#6a4f85'] },
@@ -1642,7 +1642,7 @@ button.edition-card {
     --glyph: "◍"; --glyph-ink: #c8475a; --result-edge: 3px solid #7cc7ba; }
 :host([data-design="soda"]) .skill-btn { border-radius: 14px; }
 
-/* 奶油邮局手账 */
+/* 奶油邮戳 */
 :host([data-design="post-journal"]), .edition-card[data-style="post-journal"] {
     --art: radial-gradient(circle at 60% 55%, transparent 0 16px, #a758376b 17px 18px, transparent 19px 21px, #a7583779 22px 23px, transparent 24px),
         repeating-linear-gradient(-12deg, transparent 0 5px, #a7583755 5px 6px, transparent 6px 11px) 66% 50% / 25% 9px no-repeat,
@@ -1658,7 +1658,7 @@ button.edition-card {
 :host([data-design="post-journal"]) .section-card { box-shadow: 3px 3px 0 #e9d6bb; }
 :host([data-design="post-journal"]) .section-label { border-bottom: 2px dotted #b48359; padding-bottom: 3px; }
 
-/* 晴日信箱 */
+/* 晴空来信 */
 :host([data-design="sun-letter"]), .edition-card[data-style="sun-letter"] {
     --art: radial-gradient(circle at 66% 40%, #f6c445 0 13px, #f6c44555 14px 18px, transparent 19px),
         linear-gradient(151deg, transparent 0 78%, #e6d6a0 78% 79.5%, transparent 79.5%),
