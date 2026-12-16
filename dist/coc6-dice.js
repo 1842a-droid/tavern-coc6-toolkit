@@ -641,9 +641,10 @@ function mountDice(runtime, { mount = null } = {}) {
     }
 
     // ===== 世界书 =====
-    const loreSettings = Object.assign({ book: '', auto: true, readAi: true, rule: '' }, readStoredJson('coc_dice_lorebook') ?? {});
+    const loreSettings = Object.assign({ book: '', auto: true, readAi: true, rollAi: false, rule: '' }, readStoredJson('coc_dice_lorebook') ?? {});
     const LORE_PREFIX = 'COC6调查员·';
     const LORE_RULE = 'COC6调查员·数值回写规则';
+    const LORE_ROLL_RULE = 'COC6调查员·AI 投骰规则';
     const aiRulePlacement = { position: 4, role: 0, order: 999, depth: 0 };
     const aiUpdatePrompt = `【调查员数值回写】本回合里如果有角色的 HP、MP、SAN、幸运、属性或技能发生变化，在正文最后另起一行，按角色档案里的刻度写出变化后的最终数值。只列出有变化的角色和字段；没有变化时不要输出这个块。
 
@@ -652,6 +653,13 @@ function mountDice(runtime, { mount = null } = {}) {
 </coc6_update>
 
 可用字段：HP、最大HP、MP、最大MP、SAN、幸运，以及 "attrs": {"属性名": 数值}、"skills": {"技能名": 数值}。数值用整数，块内不要加注释或代码围栏。`;
+    const aiRollPrompt = `【请求骰盅投骰】需要实际掷骰时，在正文末尾写一个 <coc_roll> 块，等待玩家发回骰盅结果后再结算。只列出本次需要的骰子，请勿自行编写骰点。没有投骰请求时省略整个块。
+
+<coc_roll>
+[{"character":"角色全名","skill":"侦查"},{"character":"角色全名","attribute":"敏捷"},{"dice":"1d6+2","label":"伤害"}]
+</coc_roll>
+
+块里只写合法 JSON。技能或属性检定沿用当前档案中的目标值，角色名、技能名、属性名须与档案一致。自由骰式用 dice，label 可省略。仅 COC7 检定可以选填 difficulty（1 常规、2 困难、5 极难）和 modifier（-2 到 2，负数为惩罚骰，正数为奖励骰）。每条回复最多请求 12 项。`;
 
     function saveLoreSettings() {
         storeValue('coc_dice_lorebook', JSON.stringify(loreSettings));
@@ -751,10 +759,10 @@ function mountDice(runtime, { mount = null } = {}) {
         });
     }
 
-    function writeLoreRule() {
+    function writeLoreRule(comment, content) {
         return editLorebook(({ find, add }) => {
-            const entry = find(LORE_RULE) ?? add([], LORE_RULE, true);
-            const changes = { ...aiRulePlacement, content: loreSettings.rule.trim() || aiUpdatePrompt };
+            const entry = find(comment) ?? add([], comment, true);
+            const changes = { ...aiRulePlacement, content };
             if (Object.entries(changes).every(([key, value]) => entry[key] === value)) return 0;
             Object.assign(entry, changes);
             return 1;
@@ -840,6 +848,7 @@ function mountDice(runtime, { mount = null } = {}) {
                 <button type="button" class="btn-primary" id="btn-sync-roles">同步所有角色</button>
                 <button type="button" class="btn-secondary" id="lore-create">新建并绑定到当前聊天</button>
                 <button type="button" class="btn-secondary" id="lore-write-rule">写入 AI 回写规则</button>
+                <button type="button" class="btn-secondary" id="lore-write-roll-rule">写入 AI 投骰规则</button>
             </div>
             <p class="hint">回写规则的注入位置为 @D 系统，顺序 999，深度 0。</p>
             <details><summary class="hint">编辑 AI 回写规则</summary>
@@ -851,8 +860,10 @@ function mountDice(runtime, { mount = null } = {}) {
             <label class="hint"><input type="checkbox" id="lore-ai" ${loreSettings.readAi ? 'checked' : ''}> 读取 AI 回复里的 &lt;coc6_update&gt; 数值块，写回本地角色</label>
             <p class="hint">同步所有角色会读取当前聊天的最新 MVU 档案，并将它们与本地角色写为常驻条目「${LORE_PREFIX}角色名」。同名时使用 MVU 档案。</p>`
             : '<p class="hint">当前环境读不到酒馆的世界书接口。</p>'}
+            <label class="hint"><input type="checkbox" id="lore-ai-roll" ${loreSettings.rollAi ? 'checked' : ''}> 收到 AI 的 &lt;coc_roll&gt; 请求后自动投骰</label>
             <p class="hint" id="lore-status" aria-live="polite"></p>
         `;
+        section.querySelector('#lore-ai-roll').onchange = event => { loreSettings.rollAi = event.target.checked; saveLoreSettings(); };
         if (!available) return;
         const run = async (button, task) => {
             button.disabled = true;
@@ -890,13 +901,17 @@ function mountDice(runtime, { mount = null } = {}) {
             return `已同步 ${characters.length} 名角色到世界书「${book}」${changed ? '' : '（内容相同）'}。`;
         });
         section.querySelector('#lore-write-rule').onclick = event => run(event.currentTarget, async () => {
-            const { book: target } = await writeLoreRule();
+            const { book: target } = await writeLoreRule(LORE_RULE, loreSettings.rule.trim() || aiUpdatePrompt);
             if (!loreSettings.readAi) {
                 loreSettings.readAi = true;
                 saveLoreSettings();
                 section.querySelector('#lore-ai').checked = true;
             }
             return `已在「${target}」写入回写规则，并开启读取 AI 数值块。`;
+        });
+        section.querySelector('#lore-write-roll-rule').onclick = event => run(event.currentTarget, async () => {
+            const { book: target } = await writeLoreRule(LORE_ROLL_RULE, aiRollPrompt);
+            return `已在「${target}」写入 AI 投骰规则。`;
         });
         section.querySelector('#lore-create').onclick = event => run(event.currentTarget, async () => {
             const ctx = stContext();
@@ -2268,6 +2283,140 @@ button.edition-card {
         placeWidgets();
     }
 
+    // AI 请求只借用现有骰式和检定，结果由玩家决定何时填入。
+    const savedAiRolls = readStoredJson('coc_dice_ai_rolls');
+    const aiRollCache = new Map(Array.isArray(savedAiRolls)
+        ? savedAiRolls.filter(pair => Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string')
+        : []);
+    let aiRollResult = null;
+    let aiRollNotice = '';
+
+    function latestAiReply() {
+        const last = getLastMessageId?.();
+        if (!Number.isInteger(last) || last < 0 || typeof getChatMessages !== 'function') return null;
+        for (let end = last; end >= 0; end -= 80) {
+            const start = Math.max(0, end - 79);
+            const reply = getChatMessages(`${start}-${end}`, { role: 'assistant' }).filter(row => row.role === 'assistant').at(-1);
+            if (reply) return reply;
+        }
+        return null;
+    }
+
+    function prepareAiRoll(request, characters) {
+        if (!request || typeof request !== 'object' || Array.isArray(request)) throw new Error('每项骰子请求须为 JSON 对象。');
+        const { dice, label, character, skill, attribute, difficulty = 1, modifier = 0 } = request;
+        if (typeof dice === 'string' && skill === undefined && attribute === undefined && dice.length <= 100) {
+            const parsed = parseDiceExpression(dice);
+            if (!parsed) throw new Error('AI 回复中有无效的骰式。');
+            const heading = typeof label === 'string' ? label.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+            return () => `${heading ? heading + ' · ' : ''}${describeExpression(rollExpression(parsed))}`;
+        }
+        const skillCheck = typeof skill === 'string' && attribute === undefined;
+        const attrCheck = typeof attribute === 'string' && skill === undefined;
+        if (dice !== undefined || (!skillCheck && !attrCheck) || typeof character !== 'string') {
+            throw new Error('请填写骰式，或指定一名角色和一项技能或属性。');
+        }
+        if (![1, 2, 5].includes(difficulty) || !Number.isInteger(modifier) || Math.abs(modifier) > 2
+            || (state.edition === '6' && (difficulty !== 1 || modifier !== 0))) {
+            throw new Error('AI 请求的难度或奖惩骰不适用于当前规则。');
+        }
+        const char = characters.find(entry => entry.name === character.trim());
+        if (!char) throw new Error(`角色档案里找不到「${character.trim().slice(0, 80)}」。`);
+        const name = (skillCheck ? skill : attribute).trim();
+        const base = attrCheck ? baseAttributes.find(attr => attr.name === name || attr.key === name.toUpperCase()) : undefined;
+        const stats = skillCheck ? char.skills : char.attrs;
+        const key = [name, base?.name, base?.key].find(candidate => candidate && Object.hasOwn(stats, candidate));
+        const value = key ? numericStat(stats[key]) : null;
+        if (value === null) throw new Error(`「${char.name}」未录入「${name.slice(0, 80)}」。`);
+        const target = skillCheck ? value : attributeCheckTarget(char, key, value);
+        return () => `${char.name} · ${key} · ${describeCheck(rollCheck(target, { difficulty, modifier }))}`;
+    }
+
+    function readAiRoll(reply, manual = false) {
+        const chat = getAiChatId();
+        const id = reply?.message_id;
+        const message = reply?.message;
+        const bodies = typeof message === 'string'
+            ? [...message.matchAll(/<coc_roll\s*>([\s\S]*?)<\/coc_roll\s*>/gi)].map(([, body]) => body.trim())
+            : [];
+        if (!chat || !Number.isInteger(id) || !bodies.length) {
+            if (manual) {
+                aiRollResult = null;
+                aiRollNotice = reply ? '最新 AI 回复里没有完整的投骰请求。' : '当前聊天没有可读取的 AI 回复。';
+                renderAiRollResult();
+            }
+            return;
+        }
+        const swipe = reply.swipe_id ?? 0;
+        try {
+            if (bodies.reduce((total, body) => total + body.length, 0) > 4096) throw new Error('AI 投骰请求过长。');
+            const requests = bodies.flatMap(body => {
+                try {
+                    const parsed = JSON.parse(body.replace(/^\x60{3}(?:json)?\s*|\x60{3}$/gi, ''));
+                    return Array.isArray(parsed) ? parsed : [parsed];
+                } catch {
+                    throw new Error('AI 投骰块里的 JSON 格式无效。');
+                }
+            });
+            if (requests.length < 1 || requests.length > 12) throw new Error('一条 AI 回复可请求 1–12 项投骰。');
+            const cacheKey = JSON.stringify([chat, id, swipe, requests]);
+            let text = aiRollCache.get(cacheKey);
+            if (text !== undefined && !manual) return;
+            if (text === undefined) {
+                refreshMvu(false);
+                const characters = effectiveCharacters();
+                const rolls = requests.map(request => prepareAiRoll(request, characters));
+                text = [`【AI 请求投骰 · 第 ${id} 楼】`, ...rolls.map(roll => roll())].join('\n');
+                aiRollCache.set(cacheKey, text);
+                if (aiRollCache.size > 40) aiRollCache.delete(aiRollCache.keys().next().value);
+                storeValue('coc_dice_ai_rolls', JSON.stringify([...aiRollCache]));
+            }
+            aiRollResult = { chat, id, swipe, message, text };
+            aiRollNotice = '';
+        } catch (error) {
+            aiRollResult = null;
+            aiRollNotice = error.message;
+        }
+        renderAiRollResult();
+    }
+
+    function renderAiRollResult() {
+        const area = shadow.getElementById('ai-roll-results');
+        if (!area) return;
+        const result = aiRollResult?.chat === getAiChatId() ? aiRollResult : null;
+        area.replaceChildren();
+        if (aiRollNotice) {
+            const notice = targetDoc.createElement('p');
+            notice.className = 'hint';
+            notice.textContent = aiRollNotice;
+            area.append(notice);
+        }
+        if (!result) return;
+        const text = targetDoc.createElement('p');
+        text.className = 'result-text';
+        text.textContent = result.text;
+        const fill = targetDoc.createElement('button');
+        fill.type = 'button';
+        fill.className = 'btn-primary';
+        fill.id = 'ai-roll-fill';
+        fill.textContent = '填入输入框';
+        fill.onclick = () => {
+            const current = getAiFloor(result.id);
+            if (getAiChatId() !== result.chat || current?.message !== result.message || (current?.swipe_id ?? 0) !== result.swipe) {
+                aiRollResult = null;
+                aiRollNotice = '聊天或 AI 回复已变化，请重新读取。';
+                renderAiRollResult();
+            } else if (!appendChatResult(result.text)) {
+                const notice = targetDoc.createElement('p');
+                notice.className = 'result-error';
+                notice.textContent = '找不到酒馆聊天输入框。';
+                area.querySelector('.result-error')?.remove();
+                area.append(notice);
+            }
+        };
+        area.append(text, fill);
+    }
+
     function renderRollTab(container) {
         const seven = state.edition === '7';
         const characters = effectiveCharacters();
@@ -2289,6 +2438,11 @@ button.edition-card {
             }).join('');
         }
         container.innerHTML = `
+            ${standalone ? '' : `<section class="section-card">
+                <div class="split"><h3 class="section-label">AI 投骰</h3>
+                    <button type="button" class="btn-secondary" id="ai-roll-read">读取最新 AI 回复</button></div>
+                <div id="ai-roll-results" class="entry-form" aria-live="polite"></div>
+            </section>`}
             <section>
                 <div class="section-label"><span>参与检定</span><button type="button" class="link-btn" id="btn-select-all">${selection.size === characters.length ? '恢复单选' : '全选'}</button></div>
                 <div class="char-chips">${chips}</div>
@@ -2319,6 +2473,10 @@ button.edition-card {
             <section><h3 class="section-label">调查技能</h3><div class="grid-btn-container">${buttons(primary.skills, 'skills')}</div></section>
             <div id="roll-result-area" aria-live="polite"></div>
         `;
+        if (!standalone) {
+            container.querySelector('#ai-roll-read').onclick = () => readAiRoll(latestAiReply(), true);
+            renderAiRollResult();
+        }
 
         container.querySelectorAll('.char-chip').forEach(chip => {
             chip.onclick = () => {
@@ -2404,6 +2562,16 @@ button.edition-card {
         renderResult(container, true);
     }
 
+    function appendChatResult(text) {
+        const input = targetDoc.getElementById('send_textarea');
+        if (!input) return false;
+        input.value += (input.value && !input.value.endsWith('\n') ? '\n' : '') + text;
+        input.dispatchEvent(new targetWin.Event('input', { bubbles: true }));
+        setPanelOpen(false);
+        if (targetDoc.activeElement === input) input.blur();
+        return true;
+    }
+
     function renderResult(container, reveal = false) {
         const area = container.querySelector('#roll-result-area');
         const result = state.results[state.currentTab];
@@ -2458,17 +2626,10 @@ button.edition-card {
         const copy = area.querySelector('#btn-copy-result');
         if (!standalone) {
             area.querySelector('#btn-fill-input').onclick = () => {
-                const input = targetDoc.getElementById('send_textarea');
-                if (!input) {
+                if (!appendChatResult(result.text)) {
                     status.textContent = '找不到酒馆聊天输入框，请先打开聊天或复制结果。';
                     status.hidden = false;
-                    return;
                 }
-                const separator = input.value && !input.value.endsWith('\n') ? '\n' : '';
-                input.value += separator + result.text;
-                input.dispatchEvent(new targetWin.Event('input', { bubbles: true }));
-                setPanelOpen(false);
-                input.focus();
             };
         }
         copy.onclick = async () => {
@@ -3668,6 +3829,9 @@ button.edition-card {
                 listen(tavern_events[key], () => {
                     chatRevision += 1;
                     mvuState.notice = '';
+                    aiRollResult = null;
+                    aiRollNotice = '';
+                    renderAiRollResult();
                     refreshMvu();
                     schedule();
                 });
@@ -3678,6 +3842,15 @@ button.edition-card {
             }
             for (const key of ['MESSAGE_RECEIVED', 'GENERATION_ENDED', 'MESSAGE_SWIPED', 'MESSAGE_UPDATED']) {
                 listen(tavern_events[key], scheduleAiUpdates);
+            }
+            if (typeof tavern_events.MESSAGE_RECEIVED === 'string') {
+                listen(tavern_events.MESSAGE_RECEIVED, id => {
+                    if (loreSettings.rollAi) readAiRoll(getAiFloor(id == null ? getLastMessageId?.() : Number(id)));
+                });
+            } else {
+                listen(tavern_events.GENERATION_ENDED, () => {
+                    if (loreSettings.rollAi) readAiRoll(getAiFloor(getLastMessageId?.()));
+                });
             }
         }
         const whenReady = async () => {
